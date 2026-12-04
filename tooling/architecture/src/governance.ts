@@ -190,6 +190,22 @@ export function claimsNoSecurityImpact(body: string): boolean {
   return SECURITY_NONE.test(stripComments(body));
 }
 
+// ── Titles ────────────────────────────────────────────────────────────────────
+
+/** GitHub login of Dependabot; a user account cannot take a name ending in "[bot]". */
+export const DEPENDABOT_LOGIN = "dependabot[bot]";
+
+/**
+ * The title commitlint should check. Dependabot titles its PRs "chore(deps): Bump x from 1 to 2"
+ * (the prefix is ours, the capitalised "Bump" is not configurable), which commitlint's
+ * subject-case rule rejects. For PRs opened by Dependabot only, that one word is lower-cased so
+ * every other title rule still applies. Anyone else's title is checked exactly as written.
+ */
+export function titleForCommitlint(title: string, author: string | undefined): string {
+  if (author !== DEPENDABOT_LOGIN) return title;
+  return title.replace(/^([a-z]+(?:\([^)]*\))?!?: )Bump\b/, "$1bump");
+}
+
 // ── Branch names ──────────────────────────────────────────────────────────────
 
 export const BRANCH_PREFIXES = [

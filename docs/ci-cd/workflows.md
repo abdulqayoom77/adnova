@@ -40,6 +40,10 @@ In CI, violations are annotated on the PR diff. See [module rules](../architectu
 **Drift check** (`pnpm db:check-drift`): `prisma migrate diff` from the migrated database to `schema.prisma`
 exits 2 when they differ, i.e. a model change has no migration or a migration was hand-edited.
 
+**PR title.** commitlint checks the title exactly as written, except that on PRs opened by Dependabot its
+capitalised `Bump` is lower-cased first (`titleForCommitlint` in `tooling/architecture/src/governance.ts`):
+Dependabot cannot be configured to write it otherwise, and every other title rule still applies.
+
 **PR governance** (`pnpm check:pr`, `tooling/architecture/src/governance.ts`) checks the pull request, not single
 files: branch name, declared risk against the risk computed from changed paths, no edits to applied migrations,
 behaviour tests for changed interactive components, and integration tests for high-risk data changes. It writes

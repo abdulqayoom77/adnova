@@ -11,6 +11,7 @@ import {
   isInteractiveComponent,
   isValidBranchName,
   parseNameStatus,
+  titleForCommitlint,
   type ChangedFile,
   type GovernanceRuleId,
   type PullRequestInput,
@@ -269,5 +270,38 @@ describe("the repository's PR template", () => {
         template.replace("- [ ] This PR changes **none**", "- [x] This PR changes **none**"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("titleForCommitlint", () => {
+  const dependabot = "dependabot[bot]";
+
+  it("lower-cases Dependabot's capitalised verb, keeping type and scope", () => {
+    // Real titles of Dependabot PRs #1–#4 and a grouped update.
+    expect(titleForCommitlint("chore(deps): Bump typescript from 6.0.3 to 7.0.2", dependabot)).toBe(
+      "chore(deps): bump typescript from 6.0.3 to 7.0.2",
+    );
+    expect(
+      titleForCommitlint("chore(deps): Bump postgres from 18-alpine to 19-alpine", dependabot),
+    ).toBe("chore(deps): bump postgres from 18-alpine to 19-alpine");
+    expect(titleForCommitlint("ci(deps): Bump the actions group with 3 updates", dependabot)).toBe(
+      "ci(deps): bump the actions group with 3 updates",
+    );
+  });
+
+  it("changes nothing else, so other title rules still apply to Dependabot", () => {
+    expect(titleForCommitlint("Bump typescript from 6.0.3 to 7.0.2", dependabot)).toBe(
+      "Bump typescript from 6.0.3 to 7.0.2",
+    );
+    expect(titleForCommitlint("chore(deps): Update typescript", dependabot)).toBe(
+      "chore(deps): Update typescript",
+    );
+  });
+
+  it("checks everyone else's title exactly as written", () => {
+    const title = "chore(deps): Bump typescript from 6.0.3 to 7.0.2";
+    expect(titleForCommitlint(title, "abdulqayoom77")).toBe(title);
+    expect(titleForCommitlint(title, "dependabot")).toBe(title);
+    expect(titleForCommitlint(title, undefined)).toBe(title);
   });
 });
