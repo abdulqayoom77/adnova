@@ -8,7 +8,7 @@ import { UnauthenticatedError, type Actor } from "@adnova/shared";
 
 import { routes } from "@/lib/routes";
 
-import { getAuth } from "../infrastructure/better-auth";
+import { getAuth } from "./better-auth";
 
 export interface CurrentUser {
   readonly id: string;

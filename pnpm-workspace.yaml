@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - tooling/*
 
 # Single source of truth for versions shared by several workspace packages.
 # Reference with `"name": "catalog:"` in package.json files.

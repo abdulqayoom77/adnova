@@ -1,0 +1,37 @@
+# Code owners
+#
+# No owners are assigned yet. ADNOVA currently has a single maintainer, and GitHub does not let
+# authors approve their own pull requests, so "Require review from Code Owners" would block every merge.
+#
+# When a second maintainer joins, uncomment and fill in real GitHub usernames or teams (never guesses),
+# then enable "Require review from Code Owners" in the main branch ruleset
+# (docs/ci-cd/branch-protection.md). Later rules take precedence over earlier ones.
+#
+# Default owner for everything
+# *                                         @<maintainer>
+#
+# High-risk areas: mirror HIGH_RISK_RULES in tooling/architecture/src/governance.ts.
+# For "two approvals on high-risk changes", make the owner a team of at least two people
+# (docs/ci-cd/pull-request-governance.md#review-requirements).
+# /apps/web/src/modules/auth/               @<security-reviewers>
+# /apps/web/src/app/api/auth/               @<security-reviewers>
+# /apps/web/src/proxy.ts                    @<security-reviewers>
+# /apps/web/src/modules/organizations/      @<security-reviewers>
+# /packages/permissions/                    @<security-reviewers>
+# /apps/web/tests/integration/tenant-isolation.int.test.ts @<security-reviewers>
+# /apps/web/src/lib/server/                 @<security-reviewers>
+# /apps/web/src/lib/security/               @<security-reviewers>
+# /apps/web/src/lib/api/                    @<security-reviewers>
+# /apps/web/next.config.ts                  @<security-reviewers>
+# /packages/config/                         @<security-reviewers>
+# /packages/storage/                        @<security-reviewers>
+# /pnpm-workspace.yaml                      @<security-reviewers>
+#
+# Schema and migrations
+# /packages/database/prisma/                @<database-reviewers>
+#
+# CI, workflows and governance
+# /.github/                                 @<maintainer>
+# /tooling/                                 @<maintainer>
+# /.claude/                                 @<maintainer>
+# /CLAUDE.md                                @<maintainer>

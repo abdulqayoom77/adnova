@@ -3,6 +3,9 @@ name: Security
 on:
   pull_request:
     branches: [main]
+  # Merge queue: re-scan the exact commit that would land.
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   schedule:

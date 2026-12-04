@@ -1,3 +1,5 @@
+import "server-only";
+
 import { Prisma, type PrismaClient } from "@adnova/database";
 import { ConflictError } from "@adnova/shared";
 
@@ -7,7 +9,10 @@ import type { OrganizationSummary } from "../domain/organization";
 export class PrismaOrganizationRepository implements OrganizationRepository {
   constructor(private readonly db: PrismaClient) {}
 
-  async findActiveMembershipRole(organizationId: string, userId: string) {
+  async findActiveMembershipRole(
+    organizationId: string,
+    userId: string,
+  ): ReturnType<OrganizationRepository["findActiveMembershipRole"]> {
     const membership = await this.db.membership.findFirst({
       where: {
         organizationId,
@@ -37,7 +42,9 @@ export class PrismaOrganizationRepository implements OrganizationRepository {
     return existing !== null;
   }
 
-  async createWithOwner(input: Parameters<OrganizationRepository["createWithOwner"]>[0]) {
+  async createWithOwner(
+    input: Parameters<OrganizationRepository["createWithOwner"]>[0],
+  ): ReturnType<OrganizationRepository["createWithOwner"]> {
     try {
       const organization = await this.db.organization.create({
         data: {

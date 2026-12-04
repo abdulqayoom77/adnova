@@ -28,6 +28,43 @@ const FRAMEWORK_IMPORTS = [
   },
 ];
 
+/** eslint-plugin-jsx-a11y "strict" rules (plugin registered by eslint-config-next). */
+const JSX_A11Y_STRICT = Object.fromEntries(
+  [
+    "alt-text",
+    "anchor-has-content",
+    "anchor-is-valid",
+    "aria-activedescendant-has-tabindex",
+    "aria-props",
+    "aria-proptypes",
+    "aria-role",
+    "aria-unsupported-elements",
+    "autocomplete-valid",
+    "click-events-have-key-events",
+    "heading-has-content",
+    "html-has-lang",
+    "iframe-has-title",
+    "img-redundant-alt",
+    "interactive-supports-focus",
+    "label-has-associated-control",
+    "media-has-caption",
+    "mouse-events-have-key-events",
+    "no-access-key",
+    "no-autofocus",
+    "no-distracting-elements",
+    "no-interactive-element-to-noninteractive-role",
+    "no-noninteractive-element-interactions",
+    "no-noninteractive-element-to-interactive-role",
+    "no-noninteractive-tabindex",
+    "no-redundant-roles",
+    "no-static-element-interactions",
+    "role-has-required-aria-props",
+    "role-supports-aria-props",
+    "scope",
+    "tabindex-no-positive",
+  ].map((rule) => [`jsx-a11y/${rule}`, "error"]),
+);
+
 export default tseslint.config(
   {
     ignores: [
@@ -49,6 +86,8 @@ export default tseslint.config(
   ...tseslint.configs.stylisticTypeChecked,
 
   {
+    // A stale `eslint-disable` hides nothing but still reads as an exception: remove it.
+    linterOptions: { reportUnusedDisableDirectives: "error" },
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
@@ -63,7 +102,12 @@ export default tseslint.config(
       "import-x/resolver-next": [
         createTypeScriptImportResolver({
           alwaysTryTypes: true,
-          project: ["tsconfig.base.json", "apps/*/tsconfig.json", "packages/*/tsconfig.json"],
+          project: [
+            "tsconfig.base.json",
+            "apps/*/tsconfig.json",
+            "packages/*/tsconfig.json",
+            "tooling/*/tsconfig.json",
+          ],
         }),
       ],
     },
@@ -71,6 +115,11 @@ export default tseslint.config(
       // Correctness and clarity
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-non-null-assertion": "error",
+      // `as` only; never assert an object literal into a type (use `satisfies` or annotate).
+      "@typescript-eslint/consistent-type-assertions": [
+        "error",
+        { assertionStyle: "as", objectLiteralTypeAssertions: "never" },
+      ],
       "@typescript-eslint/ban-ts-comment": [
         "error",
         { "ts-expect-error": "allow-with-description" },
@@ -126,6 +175,10 @@ export default tseslint.config(
       // eslint-config-next ships eslint-plugin-import; import-x covers the same ground.
       "import/no-anonymous-default-export": "off",
       "import/order": "off",
+      // Accessibility: eslint-config-next registers jsx-a11y but enables only a few rules.
+      // These are the plugin's "strict" set, as errors. Rendered pages are also checked with
+      // axe in Playwright (tests/e2e/accessibility.spec.ts).
+      ...JSX_A11Y_STRICT,
       "no-restricted-imports": [
         "error",
         {
@@ -138,6 +191,23 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+
+  // Explicit types at boundaries: exported functions of non-UI code declare parameter and
+  // return types, so a change in an implementation cannot silently change a public contract.
+  // (UI components are excluded: JSX return types add noise without adding safety.)
+  {
+    files: [
+      "packages/*/src/**/*.ts",
+      "tooling/*/src/**/*.ts",
+      "apps/worker/src/**/*.ts",
+      "apps/web/src/lib/**/*.ts",
+      "apps/web/src/modules/*/{domain,application,infrastructure}/**/*.ts",
+    ],
+    ignores: ["**/*.test.ts", "**/*.int.test.ts"],
+    rules: {
+      "@typescript-eslint/explicit-module-boundary-types": "error",
     },
   },
 

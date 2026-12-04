@@ -25,7 +25,10 @@
     "db:seed": "pnpm --filter @adnova/database db:seed",
     "db:studio": "pnpm --filter @adnova/database db:studio",
     "db:reset": "pnpm --filter @adnova/database db:reset",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm db:validate && pnpm test:unit",
+    "db:check-drift": "pnpm --filter @adnova/database db:check-drift",
+    "check:architecture": "pnpm --filter @adnova/architecture check",
+    "check:pr": "pnpm --filter @adnova/architecture check:pr",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:architecture && pnpm db:validate && pnpm test:unit",
     "prepare": "husky"
   },
   "devDependencies": {

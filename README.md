@@ -67,33 +67,37 @@ No Docker? See [local setup](docs/development/setup.md#without-docker).
 
 ## Commands
 
-| Command                 | What it does                                             |
-| ----------------------- | -------------------------------------------------------- |
-| `pnpm dev`              | Run web and worker in watch mode                         |
-| `pnpm build`            | Production build of every app                            |
-| `pnpm lint`             | ESLint across the workspace (zero warnings allowed)      |
-| `pnpm typecheck`        | `tsc --noEmit` in every package                          |
-| `pnpm test`             | Unit and integration tests                               |
-| `pnpm test:unit`        | Fast tests: no network, no database                      |
-| `pnpm test:integration` | Tests against a real PostgreSQL (`TEST_DATABASE_URL`)    |
-| `pnpm test:e2e`         | Playwright browser tests against the web app             |
-| `pnpm format`           | Format everything with Prettier                          |
-| `pnpm format:check`     | Verify formatting (CI)                                   |
-| `pnpm check`            | format:check + lint + typecheck + Prisma validate + unit |
-| `pnpm db:generate`      | Generate the Prisma client                               |
-| `pnpm db:migrate`       | Create/apply a migration in development                  |
-| `pnpm db:deploy`        | Apply pending migrations (CI / deployment)               |
-| `pnpm db:seed`          | Seed demo data (refuses to run in production)            |
-| `pnpm db:studio`        | Open Prisma Studio                                       |
+| Command                   | What it does                                                            |
+| ------------------------- | ----------------------------------------------------------------------- |
+| `pnpm dev`                | Run web and worker in watch mode                                        |
+| `pnpm build`              | Production build of every app                                           |
+| `pnpm lint`               | ESLint across the workspace (zero warnings allowed)                     |
+| `pnpm typecheck`          | `tsc --noEmit` in every package                                         |
+| `pnpm test`               | Unit and integration tests                                              |
+| `pnpm test:unit`          | Fast tests: no network, no database                                     |
+| `pnpm test:integration`   | Tests against a real PostgreSQL (`TEST_DATABASE_URL`)                   |
+| `pnpm test:e2e`           | Playwright browser tests against the web app                            |
+| `pnpm format`             | Format everything with Prettier                                         |
+| `pnpm format:check`       | Verify formatting (CI)                                                  |
+| `pnpm check`              | format:check + lint + typecheck + architecture + Prisma validate + unit |
+| `pnpm check:architecture` | Module boundaries, layering, client/server separation, env access       |
+| `pnpm check:pr`           | PR governance: branch name, risk, migrations, required tests            |
+| `pnpm db:check-drift`     | Fail if the migrated database and `schema.prisma` disagree              |
+| `pnpm db:generate`        | Generate the Prisma client                                              |
+| `pnpm db:migrate`         | Create/apply a migration in development                                 |
+| `pnpm db:deploy`          | Apply pending migrations (CI / deployment)                              |
+| `pnpm db:seed`            | Seed demo data (refuses to run in production)                           |
+| `pnpm db:studio`          | Open Prisma Studio                                                      |
 
 ## Documentation
 
-- [Architecture overview](docs/architecture/overview.md), [module boundaries](docs/architecture/modules.md), [database conventions](docs/architecture/database.md)
+- [Architecture overview](docs/architecture/overview.md), [module rules](docs/architecture/module-rules.md), [coding standards](docs/architecture/coding-standards.md)
+- [Component standards and inventory](docs/architecture/component-standards.md), [API rules](docs/architecture/api-rules.md), [database rules](docs/architecture/database-rules.md), [testing rules](docs/architecture/testing-rules.md)
 - [Local setup](docs/development/setup.md), [environment variables](docs/development/environment.md), [testing strategy](docs/development/testing.md)
 - [Security model](docs/security/overview.md), [security checklist](docs/security/checklist.md), [SECURITY.md](SECURITY.md)
-- [CI/CD workflows](docs/ci-cd/workflows.md), [branch protection](docs/ci-cd/branch-protection.md), [deployment](docs/ci-cd/deployment.md)
+- [CI/CD workflows](docs/ci-cd/workflows.md), [pull request governance](docs/ci-cd/pull-request-governance.md), [branch protection](docs/ci-cd/branch-protection.md), [deployment](docs/ci-cd/deployment.md)
 - [Architecture decision records](docs/decisions/)
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](CONTRIBUTING.md), [instructions for Claude Code](CLAUDE.md) (rules in `.claude/rules/`, skills in `.claude/skills/`)
 
 ## Known gaps
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   EnvValidationError,
   assertNoSecretsInPublicEnv,
+  loadLoggingEnv,
   loadTestEnv,
   loadWebServerEnv,
   loadWorkerEnv,
@@ -83,5 +84,21 @@ describe("assertNoSecretsInPublicEnv", () => {
     expect(() => {
       assertNoSecretsInPublicEnv({ NEXT_PUBLIC_APP_URL: "x" });
     }).not.toThrow();
+  });
+});
+
+describe("loadLoggingEnv", () => {
+  it("accepts valid values", () => {
+    expect(loadLoggingEnv({ LOG_LEVEL: "debug", NODE_ENV: "production" })).toEqual({
+      LOG_LEVEL: "debug",
+      NODE_ENV: "production",
+    });
+  });
+
+  it("falls back to defaults instead of throwing", () => {
+    expect(loadLoggingEnv({ LOG_LEVEL: "loud", NODE_ENV: undefined })).toEqual({
+      LOG_LEVEL: "info",
+      NODE_ENV: "development",
+    });
   });
 });

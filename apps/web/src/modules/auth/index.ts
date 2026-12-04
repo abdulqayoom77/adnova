@@ -8,4 +8,4 @@ export {
   requireActor,
   requireUserForPage,
   type CurrentUser,
-} from "./application/session";
+} from "./infrastructure/session";
