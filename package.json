@@ -1,0 +1,52 @@
+{
+  "name": "adnova",
+  "private": true,
+  "description": "ADNOVA — The Creative Operations & Intelligence Platform",
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev --filter=@adnova/web --filter=@adnova/worker",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test:unit test:integration",
+    "test:unit": "turbo run test:unit",
+    "test:integration": "turbo run test:integration --concurrency=1",
+    "test:e2e": "pnpm --filter @adnova/web test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @adnova/database db:generate",
+    "db:validate": "pnpm --filter @adnova/database db:validate",
+    "db:migrate": "pnpm --filter @adnova/database db:migrate",
+    "db:deploy": "pnpm --filter @adnova/database db:deploy",
+    "db:seed": "pnpm --filter @adnova/database db:seed",
+    "db:studio": "pnpm --filter @adnova/database db:studio",
+    "db:reset": "pnpm --filter @adnova/database db:reset",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm db:validate && pnpm test:unit",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@commitlint/types": "^21.3.0",
+    "@eslint/js": "^9.39.5",
+    "@types/node": "catalog:",
+    "dotenv": "catalog:",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.0",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import-x": "^4.18.1",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.2",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "turbo": "^2.11.13",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

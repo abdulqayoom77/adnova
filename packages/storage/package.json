@@ -1,0 +1,15 @@
+{
+  "name": "@adnova/storage",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Object storage port (S3/R2-compatible) and tenant-scoped object key rules.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  }
+}

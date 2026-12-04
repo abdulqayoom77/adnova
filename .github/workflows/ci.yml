@@ -1,0 +1,219 @@
+name: CI
+
+# Pull requests into main run the full quality gate.
+# Pushes to main run the same gate and additionally publish build artifacts.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: jobs only read the repository. Nothing here can write.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Superseded PR runs are cancelled; runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "true"
+  NODE_ENV: test
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  # Prisma config needs a URL even for commands that never connect (generate, validate).
+  DATABASE_URL: postgresql://adnova:adnova_ci@localhost:5432/adnova_ci
+  APP_URL: http://localhost:3000
+  NEXT_PUBLIC_APP_URL: http://localhost:3000
+
+jobs:
+  quality:
+    name: Format · Lint · Typecheck · Prisma · Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Validate Prisma schema
+        run: pnpm db:validate
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test:unit
+
+      - name: Upload unit test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-reports
+          path: "**/reports/unit-junit.xml"
+          if-no-files-found: ignore
+          retention-days: 14
+
+  integration:
+    name: Integration tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: adnova
+          POSTGRES_PASSWORD: adnova_ci
+          POSTGRES_DB: adnova_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U adnova -d adnova_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Disposable database; the test harness refuses any database whose name lacks "test".
+      TEST_DATABASE_URL: postgresql://adnova:adnova_ci@localhost:5432/adnova_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Integration tests (migrations applied by global setup)
+        run: pnpm test:integration
+
+      - name: Upload integration test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-test-reports
+          path: "**/reports/integration-junit.xml"
+          if-no-files-found: ignore
+          retention-days: 14
+
+  build:
+    name: Build web & worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Build
+        run: pnpm build
+
+      - name: Upload worker build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: worker-dist-${{ github.sha }}
+          path: apps/worker/dist
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload web build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-next-${{ github.sha }}
+          path: |
+            apps/web/.next
+            !apps/web/.next/cache
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  e2e:
+    name: End-to-end tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: adnova
+          POSTGRES_PASSWORD: adnova_ci
+          POSTGRES_DB: adnova_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U adnova -d adnova_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://adnova:adnova_ci@localhost:5432/adnova_e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Generate a throwaway auth secret for this run
+        run: |
+          secret="$(openssl rand -base64 48)"
+          echo "::add-mask::${secret}"
+          echo "AUTH_SECRET=${secret}" >> "$GITHUB_ENV"
+
+      - name: Apply database migrations
+        run: pnpm db:deploy
+
+      - name: Build web app
+        run: pnpm turbo run build --filter=@adnova/web
+        env:
+          NODE_ENV: production
+
+      - name: Install Playwright browser
+        run: pnpm --filter @adnova/web exec playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: pnpm test:e2e
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+            apps/web/reports/e2e-junit.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Single stable check to mark as "required" in branch protection.
+  ci-success:
+    name: CI passed
+    if: always()
+    needs: [quality, integration, build, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: ${RESULTS}"
+          for result in ${RESULTS}; do
+            if [ "${result}" != "success" ]; then
+              echo "::error::At least one CI job did not succeed (${result})."
+              exit 1
+            fi
+          done

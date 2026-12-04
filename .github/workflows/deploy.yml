@@ -1,0 +1,49 @@
+name: Deploy (placeholder)
+
+# Deliberately does NOT deploy anything.
+#
+# No hosting provider, credentials or environment has been chosen yet. This workflow
+# marks where deployment will hook in once CI on main succeeds, so the pipeline shape
+# is reviewable now. See docs/ci-cd/deployment.md before turning it into a real deploy:
+# use a protected GitHub Environment with required reviewers, OIDC instead of long-lived
+# keys, `pnpm db:deploy` as a gated step, and a post-deploy health check.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never interrupt a deployment midway
+
+jobs:
+  deploy:
+    name: Deploy to production (not configured)
+    # Only after a successful CI run for a *push* to main in this repository, or a manual trigger.
+    # The `branches` filter alone matches the head branch name, which a fork PR can also call "main".
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Explain why nothing was deployed
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          {
+            echo "## Deployment skipped"
+            echo
+            echo "Commit \`${SOURCE_SHA}\` passed CI, but no deployment target is configured."
+            echo "Build artifacts from the CI run are available for 30 days."
+            echo "See \`docs/ci-cd/deployment.md\` to configure a real deployment."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Deployment is a placeholder; nothing was deployed."

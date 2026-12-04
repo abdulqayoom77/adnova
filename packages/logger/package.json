@@ -1,0 +1,18 @@
+{
+  "name": "@adnova/logger",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Structured JSON logging with secret redaction.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "pino": "catalog:"
+  }
+}

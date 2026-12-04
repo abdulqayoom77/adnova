@@ -1,0 +1,98 @@
+# Security model
+
+## Authentication
+
+**Better Auth** with email + password ([ADR 0004](../decisions/0004-authentication-better-auth.md)).
+
+- **Sessions** are database rows (`session` table) referenced by an HttpOnly cookie with prefix `adnova`
+  and `SameSite=Lax`. In production the cookie is also `Secure` and `__Secure-` prefixed. Expiry is 7 days,
+  refreshed at most daily. Sign-out deletes the row.
+- **Passwords** are hashed by Better Auth (scrypt), 10–128 characters.
+- **Rate limiting:** Better Auth's limiter covers `/api/auth/*` (30 requests per 60 s per IP).
+- **Email verification is not enforced yet.** It needs a transactional email provider. The switch is
+  `requireEmailVerification` in `better-auth.ts`, and it must be enabled before public launch.
+- **There is no development bypass.** Local development signs in through the same flow as production.
+
+### Where authentication is checked
+
+| Layer                  | Check                                                              | Trust             |
+| ---------------------- | ------------------------------------------------------------------ | ----------------- |
+| `proxy.ts`             | Session cookie _present_ → otherwise redirect `/app/**` to sign-in | UX only           |
+| `(app)/app/layout.tsx` | `requireUserForPage()`: session validated against the database     | **Authoritative** |
+| API handlers           | `requireActor()`: session validated against the database, else 401 | **Authoritative** |
+| Server actions         | `requireActor()` at the start of each action                       | **Authoritative** |
+
+The proxy never makes authorization decisions. A forged cookie gets past the proxy and is rejected by the
+server (covered by an e2e test).
+
+## Authorization
+
+- **Permissions, not roles,** are checked in code: `hasPermission(role, "workspace.create")`. The catalogue and
+  role→permission policy live in `@adnova/permissions` and are pure and unit-tested.
+- Roles: `OWNER` > `ADMIN` > `MANAGER` > `MEMBER`. `canManageMember` prevents acting on equal or higher
+  roles. ADMIN lacks `organization.delete` and `billing.manage`.
+- Each organization-scoped use case starts with
+  `organizations.requireAccess(actor, organizationId, permission)`:
+  - no active membership, or the organization is not active → **404 NOT_FOUND** (does not reveal that the
+    tenant exists);
+  - member without the permission → **403 FORBIDDEN**.
+
+## Tenant isolation
+
+- `Organization` is the tenant. Every tenant-owned row has `organization_id`.
+- Repositories take `organizationId` as a required argument and include it in **every** `where` clause,
+  including lookups by primary key (`findFirst({ where: { id, organizationId } })`).
+- Object-storage keys are prefixed `org/<organizationId>/…`. The future R2 adapter must check
+  `isKeyOwnedByOrganization` before it signs any URL or reads any object.
+- Integration tests prove isolation through the real database ([testing](../development/testing.md)).
+- Planned hardening: composite foreign keys `(organization_id, workspace_id)` on future tables, and
+  optionally PostgreSQL row-level security as defence in depth.
+
+## Input and output
+
+- Every external input is validated with Zod: bodies (`parseJsonBody`, with a content-type check and a 1 MB
+  limit), query strings, route params (UUIDs), job payloads and env.
+- Errors follow one envelope. Unexpected errors return a generic message, and details go only to logs and
+  `reportError`.
+- Redirect targets after sign-in pass through `safeRedirectPath`, which allows same-origin paths only
+  (blocks open redirects).
+
+## HTTP headers
+
+Set on every response (`src/lib/security/headers.ts`, verified by unit and e2e tests):
+`Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera, microphone, geolocation
+etc. disabled), `Cross-Origin-Opener-Policy: same-origin`, and `Strict-Transport-Security` in production.
+The CSP still allows inline scripts; see [ADR 0005](../decisions/0005-content-security-policy.md).
+`X-Powered-By` is disabled.
+
+## Secrets
+
+- Secrets live only in environment variables: locally in a git-ignored `.env`, when deployed in the
+  platform's secret manager. Nothing secret is committed. `.env.example` holds placeholders only.
+- `NEXT_PUBLIC_*` is public by definition, and a guard rejects secret-looking public names.
+- **Logs:** pino redacts `password`, `token`, `secret`, `apiKey`, `authorization`, `cookie`,
+  `accessToken`, `refreshToken` and similar keys, at the top level and one level deep. Env validation errors
+  print names, never values.
+- **CI:** no long-lived secrets are needed. The e2e job generates a throwaway `AUTH_SECRET` per run and masks
+  it.
+
+## Supply chain
+
+- `pnpm install --frozen-lockfile` in CI, and pnpm's release-age policy delays brand-new versions.
+- Only allow-listed packages may run install scripts (`allowBuilds` in `pnpm-workspace.yaml`).
+- Every GitHub Action is pinned to a full commit SHA. Workflows default to `contents: read`.
+- CodeQL (`security-extended`), Gitleaks over full history, `pnpm audit --audit-level high`,
+  dependency review on PRs (fails on high severity and GPL/AGPL licences), and grouped Dependabot updates.
+- Transitive vulnerabilities without an upstream fix are patched with documented `overrides` in
+  `pnpm-workspace.yaml`. Each one is removed when upstream ships the fix.
+
+## Known gaps (tracked)
+
+- No email verification or password reset yet (needs an email provider).
+- The rate limiter for custom routes is in-memory, so it is per instance. It must move to Redis before running
+  more than one instance.
+- The audit trail is structured logs, not a tamper-evident table yet.
+- No MFA yet.
+
+See the [security checklist](checklist.md) for every change and before launch.

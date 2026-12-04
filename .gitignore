@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Generated code
+packages/database/src/generated/
+
+# Turborepo
+.turbo/
+
+# Tests
+coverage/
+reports/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Environment — never commit real secrets
+.env
+.env.*
+!.env.example
+!.env.test.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Local tooling
+.vercel/

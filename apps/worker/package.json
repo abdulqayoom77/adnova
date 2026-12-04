@@ -1,0 +1,33 @@
+{
+  "name": "@adnova/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Background job worker (BullMQ). Runs AI, media and maintenance jobs outside the web request cycle.",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsup",
+    "start": "node --env-file-if-exists=../../.env --enable-source-maps dist/index.js",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@adnova/config": "workspace:*",
+    "@adnova/database": "workspace:*",
+    "@adnova/logger": "workspace:*",
+    "@adnova/queue": "workspace:*",
+    "@prisma/adapter-pg": "catalog:",
+    "@prisma/client": "catalog:",
+    "bullmq": "catalog:",
+    "ioredis": "catalog:",
+    "pg": "catalog:",
+    "pino": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "tsup": "^9.0.0",
+    "tsx": "catalog:"
+  }
+}
