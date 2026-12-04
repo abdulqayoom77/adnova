@@ -19,6 +19,11 @@ function batched(command, files) {
 /** @type {import('lint-staged').Configuration} */
 export default {
   "*.{ts,tsx,js,mjs,cjs}": (files) => [
+    // Type-aware lint rules need Next.js's generated route types (RouteContext, typed routes),
+    // which do not exist in a fresh clone.
+    ...(files.some((file) => file.replaceAll("\\", "/").includes("/apps/web/"))
+      ? ["pnpm --filter @adnova/web exec next typegen"]
+      : []),
     ...batched("eslint --fix --max-warnings=0 --no-warn-ignored", files),
     ...batched("prettier --write", files),
   ],
