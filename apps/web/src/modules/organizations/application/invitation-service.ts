@@ -11,6 +11,7 @@ import { idSchema, type PaginationQuery, toSkipTake } from "@adnova/validation";
 
 import {
   INVALID_INVITATION_MESSAGE,
+  PENDING_INVITATION_EXISTS_MESSAGE,
   INVITE_PERMISSION,
   assertInvitationAcceptable,
   canInviteWithRole,
@@ -130,9 +131,7 @@ export function createInvitationService(deps: InvitationServiceDeps): Invitation
         throw new ConflictError("This person is already a member of the organization");
       }
       if (await repository.hasPendingInvitation(organizationId, input.email)) {
-        throw new ConflictError(
-          "An invitation for this email address is already pending. Re-issue its link instead.",
-        );
+        throw new ConflictError(PENDING_INVITATION_EXISTS_MESSAGE);
       }
 
       const token = generateToken();

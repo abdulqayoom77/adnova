@@ -329,6 +329,48 @@ describe("invitations", () => {
     ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
   });
 
+  it("allows only one of two concurrent invitations for the same email", async () => {
+    const input = { email: "race@example.test", role: "MEMBER" } as const;
+    const results = await Promise.allSettled([
+      invitations.createInvitation(alice, aliceOrg.id, input),
+      invitations.createInvitation(alice, aliceOrg.id, input),
+    ]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const [rejected] = results.filter((result) => result.status === "rejected");
+    expect(rejected?.reason).toMatchObject({ code: "CONFLICT" });
+    expect(
+      await prisma.invitation.count({
+        where: { organizationId: aliceOrg.id, email: input.email, status: "PENDING" },
+      }),
+    ).toBe(1);
+  });
+
+  it("enforces one pending invitation per email in the database, not only in the service", async () => {
+    // Calls the repository directly, past the service's pre-check, as a lost race would.
+    const repository = new PrismaInvitationRepository(prisma);
+    const row = {
+      organizationId: aliceOrg.id,
+      email: "dup@example.test",
+      role: "MEMBER" as const,
+      expiresAt: new Date(Date.now() + 60_000),
+      invitedById: alice.userId,
+    };
+    await repository.create({ ...row, tokenHash: "a".repeat(64) });
+    await expect(repository.create({ ...row, tokenHash: "b".repeat(64) })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+
+    // The index is partial: once the invitation is no longer pending, the email can be invited again.
+    await prisma.invitation.updateMany({
+      where: { organizationId: aliceOrg.id, email: row.email },
+      data: { status: "REVOKED" },
+    });
+    await expect(repository.create({ ...row, tokenHash: "c".repeat(64) })).resolves.toMatchObject({
+      invitation: { status: "PENDING" },
+    });
+  });
+
   it("rejects duplicate invitations and invitations for existing members", async () => {
     const aliceUser = await prisma.user.findUniqueOrThrow({ where: { id: alice.userId } });
     await expect(

@@ -103,6 +103,9 @@ export async function hashInvitationToken(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export const PENDING_INVITATION_EXISTS_MESSAGE =
+  "An invitation for this email address is already pending. Re-issue its link instead.";
+
 export const INVALID_INVITATION_MESSAGE =
   "This invitation link is invalid, has already been used or has been replaced by a newer link.";
 

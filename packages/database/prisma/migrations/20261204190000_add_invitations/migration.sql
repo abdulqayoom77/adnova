@@ -26,13 +26,13 @@ CREATE UNIQUE INDEX "invitations_token_hash_key" ON "invitations"("token_hash");
 CREATE INDEX "invitations_organization_id_status_created_at_idx" ON "invitations"("organization_id", "status", "created_at");
 
 -- CreateIndex
-CREATE INDEX "invitations_organization_id_email_idx" ON "invitations"("organization_id", "email");
-
--- CreateIndex
 CREATE INDEX "invitations_invited_by_id_idx" ON "invitations"("invited_by_id");
 
 -- CreateIndex
 CREATE INDEX "invitations_accepted_by_id_idx" ON "invitations"("accepted_by_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "invitations_organization_id_email_pending_key" ON "invitations"("organization_id", "email") WHERE ("status" = 'PENDING');
 
 -- AddForeignKey
 ALTER TABLE "invitations" ADD CONSTRAINT "invitations_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -42,4 +42,3 @@ ALTER TABLE "invitations" ADD CONSTRAINT "invitations_invited_by_id_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "invitations" ADD CONSTRAINT "invitations_accepted_by_id_fkey" FOREIGN KEY ("accepted_by_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-

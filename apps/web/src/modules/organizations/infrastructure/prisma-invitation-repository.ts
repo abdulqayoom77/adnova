@@ -4,7 +4,11 @@ import { Prisma, type PrismaClient } from "@adnova/database";
 import { ConflictError } from "@adnova/shared";
 
 import type { InvitationRepository, Page } from "../application/ports";
-import type { InvitationForAcceptance, InvitationSummary } from "../domain/invitation";
+import {
+  PENDING_INVITATION_EXISTS_MESSAGE,
+  type InvitationForAcceptance,
+  type InvitationSummary,
+} from "../domain/invitation";
 import type { MemberSummary } from "../domain/organization";
 
 const invitationSummarySelect = {
@@ -38,12 +42,23 @@ export class PrismaInvitationRepository implements InvitationRepository {
   async create(
     input: Parameters<InvitationRepository["create"]>[0],
   ): ReturnType<InvitationRepository["create"]> {
-    const created = await this.db.invitation.create({
-      data: input,
-      select: { ...invitationSummarySelect, organization: { select: { name: true } } },
-    });
-    const { organization, ...invitation } = created;
-    return { invitation, organizationName: organization.name };
+    try {
+      const created = await this.db.invitation.create({
+        data: input,
+        select: { ...invitationSummarySelect, organization: { select: { name: true } } },
+      });
+      const { organization, ...invitation } = created;
+      return { invitation, organizationName: organization.name };
+    } catch (error) {
+      // The partial unique index (organization_id, email) WHERE status = 'PENDING' is the
+      // guarantee; the service's pre-check only gives the common case a fast, friendly answer.
+      // A token-hash collision is the only other unique violation, and 256-bit tokens make it
+      // practically impossible.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictError(PENDING_INVITATION_EXISTS_MESSAGE, { cause: error });
+      }
+      throw error;
+    }
   }
 
   async reissue(

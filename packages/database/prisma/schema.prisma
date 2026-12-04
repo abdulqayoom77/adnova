@@ -8,9 +8,11 @@
 //    verify membership on every organization-scoped operation.
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "esm"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "esm"
+  // partialIndexes: the "one pending invitation per organization and email" unique index.
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -188,10 +190,11 @@ model Invitation {
   invitedBy    User?        @relation("InvitationInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
   acceptedBy   User?        @relation("InvitationAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
 
+  // At most one PENDING invitation per organization and email, enforced by the database so
+  // concurrent creates cannot both succeed. Also serves the "already invited?" lookup.
+  @@unique([organizationId, email], where: { status: "PENDING" }, map: "invitations_organization_id_email_pending_key")
   // Team page: pending invitations of an organization, newest first.
   @@index([organizationId, status, createdAt])
-  // Create: "is this email already invited to this organization?"
-  @@index([organizationId, email])
   @@index([invitedById])
   @@index([acceptedById])
   @@map("invitations")
