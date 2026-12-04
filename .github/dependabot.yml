@@ -26,6 +26,16 @@ updates:
         patterns: ["next", "@next/*", "eslint-config-next"]
       react:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+    # Held major upgrades: see docs/ci-cd/workflows.md#held-dependency-upgrades.
+    ignore:
+      # TypeScript 7: typescript-eslint 8.74 and eslint-config-next 16.5 support TypeScript <6.1; lint fails.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # ESLint 10: eslint-plugin-react 7.37.5, jsx-a11y 6.10.2 and eslint-plugin-import 2.32.0 support ESLint 9 at most.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -46,3 +56,7 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     labels: [dependencies]
+    ignore:
+      # Postgres 19: Prisma 7 lists self-hosted PostgreSQL up to 18, and CI still tests on 18.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
