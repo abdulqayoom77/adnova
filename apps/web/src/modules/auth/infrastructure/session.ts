@@ -53,3 +53,13 @@ export async function requireUserForPage(returnTo: string = routes.app): Promise
   }
   return user;
 }
+
+/**
+ * For API handlers that need the user's verified identity (email and its verification state),
+ * not just the id. Throws `UnauthenticatedError` (→ 401) when there is no valid session.
+ */
+export async function requireUser(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (user === null) throw new UnauthenticatedError();
+  return user;
+}

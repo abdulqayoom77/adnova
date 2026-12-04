@@ -33,8 +33,8 @@ Prisma models.
 Current models:
 
 - **Better Auth:** `User`, `Session`, `Account`, `Verification`.
-- **Tenancy:** `Organization`, `Membership` (unique per user and organization), and `Workspace` (slug unique per
-  organization).
+- **Tenancy:** `Organization`, `Membership` (unique per user and organization), `Invitation` (pending, accepted or
+  revoked; stores only the hash of its link token) and `Workspace` (slug unique per organization).
 
 `Workspace` also has `@@unique([organizationId, id])` so that workspace-owned tables can use a **composite foreign
 key** `(organization_id, workspace_id)`. The database then rejects a row whose workspace belongs to another organization.
@@ -43,6 +43,8 @@ key** `(organization_id, workspace_id)`. The database then rejects a row whose w
 
 - **Every** query on tenant-owned data filters by `organizationId`, including lookups by id:
   `findFirst({ where: { id, organizationId } })`. Never use `findUnique({ where: { id } })` alone.
+  The one exception is a lookup by a secret token hash (`Session.token`, `Invitation.tokenHash`): the token itself
+  is the capability, and the organization comes from the row it finds.
 - Updates and deletes use `updateMany`/`deleteMany` with `organizationId` in `where` (check the count), or verify
   ownership inside the same transaction.
 - The organization id always comes from a check that has already passed `requireAccess`. Never take it from a request

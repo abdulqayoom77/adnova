@@ -9,8 +9,10 @@
   refreshed at most daily. Sign-out deletes the row.
 - **Passwords** are hashed by Better Auth (scrypt), 10–128 characters.
 - **Rate limiting:** Better Auth's limiter covers `/api/auth/*` (30 requests per 60 s per IP).
-- **Email verification is not enforced yet.** It needs a transactional email provider. The switch is
-  `requireEmailVerification` in `better-auth.ts`, and it must be enabled before public launch.
+- **Email verification is not enforced yet.** It needs a transactional email provider. The switch is the
+  `EMAIL_VERIFICATION_REQUIRED` constant in `better-auth.ts`, which drives Better Auth and invitation acceptance
+  together, and it must be enabled before public launch
+  ([ADR 0007](../decisions/0007-email-delivery-before-custom-domain.md)).
 - **There is no development bypass.** Local development signs in through the same flow as production.
 
 ### Where authentication is checked
@@ -36,6 +38,24 @@ server (covered by an e2e test).
   - no active membership, or the organization is not active → **404 NOT_FOUND** (does not reveal that the
     tenant exists);
   - member without the permission → **403 FORBIDDEN**.
+
+## Invitations
+
+Members with `members.invite` (owners and admins) invite people by email
+([ADR 0007](../decisions/0007-email-delivery-before-custom-domain.md)):
+
+- **Roles:** an invitation never grants `OWNER`, and nobody invites at or above their own role, except owners
+  inviting admins (`canInviteWithRole`). The same rule applies to re-issuing.
+- **Tokens:** 256 random bits. Only the SHA-256 hash is stored. The raw link is returned once, to the inviter,
+  with `Cache-Control: no-store`, and is never logged or emailed anywhere else.
+- **Re-issue** replaces the hash and resets the expiry, so the previous link stops working immediately.
+- **Accepting** requires a session and the token; the link expires after 7 days and works once. The signed-in
+  user's email must match the invited address, and it must also be verified once `EMAIL_VERIFICATION_REQUIRED`
+  is on. Invalid, used or replaced tokens get `404`, expired ones `409`, and a different email `403`.
+- **Links** are built from the validated `APP_URL`, never from request headers. The token is in the URL
+  fragment, which browsers never send to servers.
+- Create and re-issue are rate-limited per user (30 per hour), accept to 10 attempts per 15 minutes, and all
+  three are audited (`invitation.created`, `invitation.reissued`, `invitation.accepted`).
 
 ## Tenant isolation
 
@@ -89,7 +109,9 @@ The CSP still allows inline scripts; see [ADR 0005](../decisions/0005-content-se
 
 ## Known gaps (tracked)
 
-- No email verification or password reset yet (needs an email provider).
+- No email verification or password reset yet: there is no verified sending domain
+  ([ADR 0007](../decisions/0007-email-delivery-before-custom-domain.md)). Until there is, an invitation's email
+  binding does not prove that the acceptor owns the mailbox.
 - The rate limiter for custom routes is in-memory, so it is per instance. It must move to Redis before running
   more than one instance.
 - The audit trail is structured logs, not a tamper-evident table yet.

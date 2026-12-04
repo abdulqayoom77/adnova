@@ -6,8 +6,11 @@ import { ORGANIZATION_ROLES } from "@adnova/permissions";
 import type { Actor } from "@adnova/shared";
 
 import {
+  PrismaInvitationRepository,
   PrismaOrganizationRepository,
+  createInvitationService,
   createOrganizationService,
+  type InvitationAcceptor,
   type OrganizationSummary,
 } from "@/modules/organizations";
 import { PrismaWorkspaceRepository, createWorkspaceService } from "@/modules/workspaces";
@@ -119,6 +122,236 @@ describe("cross-organization references", () => {
     await expect(workspaces.getWorkspace(bob, bobOrg.id, aliceWorkspace.id)).rejects.toMatchObject({
       code: "RESOURCE_NOT_FOUND",
     });
+  });
+});
+
+describe("invitations", () => {
+  const invitations = createInvitationService({
+    repository: new PrismaInvitationRepository(prisma),
+    organizations,
+    email: { send: () => Promise.resolve("disabled") },
+    buildInviteUrl: (token) => `https://adnova.vercel.app/invite#token=${token}`,
+    requireVerifiedEmail: false,
+  });
+
+  function tokenOf(inviteUrl: string): string {
+    return new URL(inviteUrl).hash.replace("#token=", "");
+  }
+
+  async function invitee(name: string): Promise<InvitationAcceptor> {
+    const user = await prisma.user.create({
+      data: { name, email: `${name.toLowerCase()}-${uniqueSuffix()}@example.test` },
+    });
+    return { userId: user.id, email: user.email, emailVerified: false };
+  }
+
+  async function addMember(organizationId: string, role: "ADMIN" | "MANAGER" | "MEMBER") {
+    const actor = await createUser(`${role}-member`);
+    await prisma.membership.create({ data: { organizationId, userId: actor.userId, role } });
+    return actor;
+  }
+
+  it("stores only the token hash and returns the link once", async () => {
+    const dana = await invitee("Dana");
+    const issued = await invitations.createInvitation(alice, aliceOrg.id, {
+      email: dana.email,
+      role: "MEMBER",
+    });
+    const token = tokenOf(issued.inviteUrl);
+
+    const row = await prisma.invitation.findFirstOrThrow({
+      where: { id: issued.invitation.id, organizationId: aliceOrg.id },
+    });
+    expect(row.tokenHash).not.toContain(token);
+    expect(JSON.stringify(row)).not.toContain(token);
+    expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBeGreaterThan(
+      7 * 24 * 60 * 60 * 1000 - 60_000,
+    );
+  });
+
+  it("denies creating invitations to non-members and under-privileged members", async () => {
+    const manager = await addMember(aliceOrg.id, "MANAGER");
+    const input = { email: "someone@example.test", role: "MEMBER" } as const;
+
+    await expect(invitations.createInvitation(bob, aliceOrg.id, input)).rejects.toMatchObject({
+      code: "RESOURCE_NOT_FOUND",
+    });
+    await expect(invitations.createInvitation(manager, aliceOrg.id, input)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(await prisma.invitation.count({ where: { organizationId: aliceOrg.id } })).toBe(0);
+  });
+
+  it("denies re-issuing to other tenants and under-privileged members", async () => {
+    const issued = await invitations.createInvitation(alice, aliceOrg.id, {
+      email: "dana@example.test",
+      role: "MEMBER",
+    });
+    const before = await prisma.invitation.findFirstOrThrow({
+      where: { id: issued.invitation.id, organizationId: aliceOrg.id },
+    });
+    const manager = await addMember(aliceOrg.id, "MANAGER");
+
+    await expect(
+      invitations.reissueInvitation(bob, aliceOrg.id, issued.invitation.id),
+    ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+    // Bob owns his organization but supplies Alice's invitation id through it.
+    await expect(
+      invitations.reissueInvitation(bob, bobOrg.id, issued.invitation.id),
+    ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+    await expect(
+      invitations.reissueInvitation(manager, aliceOrg.id, issued.invitation.id),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const after = await prisma.invitation.findFirstOrThrow({
+      where: { id: issued.invitation.id, organizationId: aliceOrg.id },
+    });
+    expect(after.tokenHash).toBe(before.tokenHash);
+  });
+
+  it("re-issuing invalidates the previous link", async () => {
+    const dana = await invitee("Dana");
+    const first = await invitations.createInvitation(alice, aliceOrg.id, {
+      email: dana.email,
+      role: "MANAGER",
+    });
+    const second = await invitations.reissueInvitation(alice, aliceOrg.id, first.invitation.id);
+
+    await expect(
+      invitations.acceptInvitation(dana, { token: tokenOf(first.inviteUrl) }),
+    ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+    await expect(
+      invitations.acceptInvitation(dana, { token: tokenOf(second.inviteUrl) }),
+    ).resolves.toMatchObject({ organizationId: aliceOrg.id, role: "MANAGER" });
+    await expect(organizations.requireAccess(dana, aliceOrg.id)).resolves.toMatchObject({
+      role: "MANAGER",
+    });
+  });
+
+  it("accepting is single use and creates exactly one membership", async () => {
+    const dana = await invitee("Dana");
+    const issued = await invitations.createInvitation(alice, aliceOrg.id, {
+      email: dana.email,
+      role: "MEMBER",
+    });
+    const token = tokenOf(issued.inviteUrl);
+
+    const results = await Promise.allSettled([
+      invitations.acceptInvitation(dana, { token }),
+      invitations.acceptInvitation(dana, { token }),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    await expect(invitations.acceptInvitation(dana, { token })).rejects.toMatchObject({
+      code: "RESOURCE_NOT_FOUND",
+    });
+    expect(
+      await prisma.membership.count({
+        where: { organizationId: aliceOrg.id, userId: dana.userId },
+      }),
+    ).toBe(1);
+    const row = await prisma.invitation.findFirstOrThrow({
+      where: { id: issued.invitation.id, organizationId: aliceOrg.id },
+    });
+    expect(row).toMatchObject({ status: "ACCEPTED", acceptedById: dana.userId });
+  });
+
+  it("denies accepting to another tenant's user and to an existing under-privileged member", async () => {
+    const dana = await invitee("Dana");
+    const member = await addMember(aliceOrg.id, "MEMBER");
+    const memberUser = await prisma.user.findUniqueOrThrow({ where: { id: member.userId } });
+    const bobUser = await prisma.user.findUniqueOrThrow({ where: { id: bob.userId } });
+    const issued = await invitations.createInvitation(alice, aliceOrg.id, {
+      email: dana.email,
+      role: "ADMIN",
+    });
+    const token = tokenOf(issued.inviteUrl);
+
+    for (const user of [bobUser, memberUser]) {
+      await expect(
+        invitations.acceptInvitation(
+          { userId: user.id, email: user.email, emailVerified: true },
+          { token },
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    await expect(organizations.requireAccess(bob, aliceOrg.id)).rejects.toMatchObject({
+      code: "RESOURCE_NOT_FOUND",
+    });
+    await expect(organizations.requireAccess(member, aliceOrg.id)).resolves.toMatchObject({
+      role: "MEMBER",
+    });
+    const row = await prisma.invitation.findFirstOrThrow({
+      where: { id: issued.invitation.id, organizationId: aliceOrg.id },
+    });
+    expect(row.status).toBe("PENDING");
+  });
+
+  it("rejects expired links and invitations to suspended organizations", async () => {
+    const dana = await invitee("Dana");
+    const issued = await invitations.createInvitation(alice, aliceOrg.id, {
+      email: dana.email,
+      role: "MEMBER",
+    });
+    const token = tokenOf(issued.inviteUrl);
+
+    await prisma.invitation.updateMany({
+      where: { id: issued.invitation.id, organizationId: aliceOrg.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await expect(invitations.acceptInvitation(dana, { token })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+
+    const fresh = await invitations.reissueInvitation(alice, aliceOrg.id, issued.invitation.id);
+    await prisma.organization.update({ where: { id: aliceOrg.id }, data: { status: "SUSPENDED" } });
+    await expect(
+      invitations.acceptInvitation(dana, { token: tokenOf(fresh.inviteUrl) }),
+    ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+  });
+
+  it("lists only the organization's own members and pending invitations", async () => {
+    await invitations.createInvitation(alice, aliceOrg.id, {
+      email: "dana@example.test",
+      role: "MEMBER",
+    });
+    await invitations.createInvitation(bob, bobOrg.id, {
+      email: "erin@example.test",
+      role: "MEMBER",
+    });
+
+    const team = await invitations.getTeam(alice, aliceOrg.id, { page: 1, limit: 20 });
+    expect(team.members.items.map((member) => member.userId)).toEqual([alice.userId]);
+    expect(team.pendingInvitations.items.map((invitation) => invitation.email)).toEqual([
+      "dana@example.test",
+    ]);
+    await expect(
+      invitations.getTeam(bob, aliceOrg.id, { page: 1, limit: 20 }),
+    ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+  });
+
+  it("rejects duplicate invitations and invitations for existing members", async () => {
+    const aliceUser = await prisma.user.findUniqueOrThrow({ where: { id: alice.userId } });
+    await expect(
+      invitations.createInvitation(alice, aliceOrg.id, {
+        email: aliceUser.email,
+        role: "MEMBER",
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    await invitations.createInvitation(alice, aliceOrg.id, {
+      email: "dana@example.test",
+      role: "MEMBER",
+    });
+    await expect(
+      invitations.createInvitation(alice, aliceOrg.id, {
+        email: "dana@example.test",
+        role: "MEMBER",
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    // The same email may still be invited to another organization.
+    await expect(
+      invitations.createInvitation(bob, bobOrg.id, { email: "dana@example.test", role: "MEMBER" }),
+    ).resolves.toBeDefined();
   });
 });
 

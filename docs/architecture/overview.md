@@ -38,7 +38,7 @@ the worker's tsup bundles `@adnova/*`. That means no build step per package and 
 
 | Package               | Depends on           | Purpose                                                  |
 | --------------------- | -------------------- | -------------------------------------------------------- |
-| `@adnova/shared`      | none                 | `AppError` hierarchy and error codes, `Actor`            |
+| `@adnova/shared`      | none                 | `AppError` hierarchy, error codes, `Actor`, email port   |
 | `@adnova/permissions` | none                 | Permission catalogue and role policy (pure functions)    |
 | `@adnova/validation`  | zod                  | Shared schemas: ids, slugs, display names, pagination    |
 | `@adnova/config`      | zod                  | Env schemas and loaders per runtime; secret-leak guard   |

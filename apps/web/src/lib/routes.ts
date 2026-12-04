@@ -13,6 +13,8 @@ export const routes = {
   signIn: "/sign-in",
   signUp: "/sign-up",
   app: "/app",
+  team: "/app/team",
+  invite: "/invite",
 } as const;
 
 export const PROTECTED_PAGE_PREFIXES = ["/app"] as const;

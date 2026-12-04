@@ -38,8 +38,8 @@ export function ok(data: unknown, options: OkOptions = {}): Response {
   });
 }
 
-export function created(data: unknown): Response {
-  return ok(data, { status: 201 });
+export function created(data: unknown, options: Omit<OkOptions, "status"> = {}): Response {
+  return ok(data, { ...options, status: 201 });
 }
 
 export function noContent(): Response {

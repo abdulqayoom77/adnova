@@ -142,14 +142,15 @@ Update this table whenever a shared component is added or changed.
 
 ### Level 1: primitives (`apps/web/src/components/ui/`)
 
-| Component    | Exports                                                             | Notes                                                                                                                      |
-| ------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `button.tsx` | `Button`, `buttonVariants`                                          | Variants `default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `default`, `sm`, `lg`, `icon`; `asChild` |
-| `input.tsx`  | `Input`                                                             | Native input with token styles and `aria-invalid` styling                                                                  |
-| `label.tsx`  | `Label`                                                             | Radix label                                                                                                                |
-| `card.tsx`   | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` | Surface container                                                                                                          |
+| Component    | Exports                                                                                                                       | Notes                                                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `button.tsx` | `Button`, `buttonVariants`                                                                                                    | Variants `default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `default`, `sm`, `lg`, `icon`; `asChild` |
+| `input.tsx`  | `Input`                                                                                                                       | Native input with token styles and `aria-invalid` styling                                                                  |
+| `label.tsx`  | `Label`                                                                                                                       | Radix label                                                                                                                |
+| `card.tsx`   | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`                                                           | Surface container                                                                                                          |
+| `dialog.tsx` | `Dialog`, `DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`, `DialogClose` | Radix dialog: focus trap, Escape to close, labelled by its title                                                           |
 
-Add with the shadcn CLI when needed (planned first): `dialog`, `dropdown-menu`, `select`, `textarea`, `checkbox`,
+Add with the shadcn CLI when needed (planned first): `dropdown-menu`, `select`, `textarea`, `checkbox`,
 `tabs`, `tooltip`, `badge`, `avatar`, `skeleton`, `table`, `sheet`, `sonner` (toasts), `form`.
 
 ### Level 2: shared app components (`apps/web/src/components/`)
@@ -176,3 +177,7 @@ file dropzone, user avatar, status badge, filter bar.
 | auth          | `AuthForm` (sign-in/sign-up) | Client | `@/modules/auth/client`          |
 | auth          | `SignOutButton`              | Client | `@/modules/auth/client`          |
 | organizations | `CreateOrganizationForm`     | Client | `@/modules/organizations/client` |
+| organizations | `InviteMemberForm`           | Client | `@/modules/organizations/client` |
+| organizations | `InvitationLinkDialog`       | Client | Internal (used by the two below) |
+| organizations | `ReissueInvitationButton`    | Client | `@/modules/organizations/client` |
+| organizations | `AcceptInvitationPanel`      | Client | `@/modules/organizations/client` |

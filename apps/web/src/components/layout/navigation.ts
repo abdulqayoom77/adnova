@@ -46,7 +46,7 @@ export const appNavigation: readonly NavSection[] = [
   {
     title: "Management",
     items: [
-      { label: "Team", icon: Users },
+      { label: "Team", icon: Users, href: "/app/team" },
       { label: "Integrations", icon: Plug },
       { label: "Billing", icon: CreditCard },
       { label: "Settings", icon: Settings },

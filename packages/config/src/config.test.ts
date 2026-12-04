@@ -102,3 +102,57 @@ describe("loadLoggingEnv", () => {
     });
   });
 });
+
+describe("email configuration", () => {
+  it("defaults to disabled delivery so the app works without a provider", () => {
+    const env = loadWebServerEnv(validWebEnv);
+    expect(env.EMAIL_PROVIDER).toBe("disabled");
+    expect(env.DEV_OUTBOX_DIR).toBe(".dev-outbox");
+  });
+
+  it("allows the dev outbox outside production", () => {
+    expect(loadWebServerEnv({ ...validWebEnv, EMAIL_PROVIDER: "dev-outbox" }).EMAIL_PROVIDER).toBe(
+      "dev-outbox",
+    );
+  });
+
+  it("refuses the dev outbox in production", () => {
+    expect(() =>
+      loadWebServerEnv({ ...validWebEnv, NODE_ENV: "production", EMAIL_PROVIDER: "dev-outbox" }),
+    ).toThrow(/EMAIL_PROVIDER: "dev-outbox" .* not allowed in production/);
+  });
+
+  it("requires an API key and sender for Resend, without echoing values", () => {
+    const attempt = () =>
+      loadWebServerEnv({ ...validWebEnv, EMAIL_PROVIDER: "resend", EMAIL_FROM: "a@b.example" });
+    expect(attempt).toThrow(/RESEND_API_KEY/);
+
+    const key = "re_very_secret_key_value";
+    expect(() =>
+      loadWebServerEnv({ ...validWebEnv, EMAIL_PROVIDER: "resend", RESEND_API_KEY: key }),
+    ).toThrow(/EMAIL_FROM/);
+    try {
+      loadWebServerEnv({ ...validWebEnv, EMAIL_PROVIDER: "resend", RESEND_API_KEY: key });
+    } catch (error) {
+      expect((error as Error).message).not.toContain(key);
+    }
+  });
+
+  it("accepts a complete Resend configuration in production", () => {
+    const env = loadWebServerEnv({
+      ...validWebEnv,
+      NODE_ENV: "production",
+      APP_URL: "https://adnova.vercel.app",
+      EMAIL_PROVIDER: "resend",
+      RESEND_API_KEY: "re_key",
+      EMAIL_FROM: "ADNOVA <team@mail.example.com>",
+    });
+    expect(env.EMAIL_PROVIDER).toBe("resend");
+  });
+
+  it("rejects unknown providers", () => {
+    expect(() => loadWebServerEnv({ ...validWebEnv, EMAIL_PROVIDER: "smtp" })).toThrow(
+      /EMAIL_PROVIDER/,
+    );
+  });
+});

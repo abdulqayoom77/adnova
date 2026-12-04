@@ -45,3 +45,6 @@ Thumbs.db
 
 # Local tooling
 .vercel/
+
+# Local email outbox (EMAIL_PROVIDER=dev-outbox); may contain invitation links
+.dev-outbox/
