@@ -31,8 +31,9 @@ server (covered by an e2e test).
 
 - **Permissions, not roles,** are checked in code: `hasPermission(role, "workspace.create")`. The catalogue and
   role→permission policy live in `@adnova/permissions` and are pure and unit-tested.
-- Roles: `OWNER` > `ADMIN` > `MANAGER` > `MEMBER`. `canManageMember` prevents acting on equal or higher
-  roles. ADMIN lacks `organization.delete` and `billing.manage`.
+- Roles: `OWNER` > `ADMIN` > `MANAGER` > `MEMBER`. `canManageMember` and `canRemoveMember` prevent acting on
+  equal or higher roles, except that owners may manage other owners (see Member management). ADMIN lacks
+  `organization.delete` and `billing.manage`.
 - Each organization-scoped use case starts with
   `organizations.requireAccess(actor, organizationId, permission)`:
   - no active membership, or the organization is not active → **404 NOT_FOUND** (does not reveal that the
@@ -56,6 +57,26 @@ Members with `members.invite` (owners and admins) invite people by email
   fragment, which browsers never send to servers.
 - Create and re-issue are rate-limited per user (30 per hour), accept to 10 attempts per 15 minutes, and all
   three are audited (`invitation.created`, `invitation.reissued`, `invitation.accepted`).
+
+## Member management
+
+Changing roles (`members.manage_roles`), removing members (`members.remove`) and leaving (any member) live in
+`modules/organizations` (`member-service.ts`, rules in `domain/member-management.ts`):
+
+- **Rank:** nobody changes or removes a member of equal or higher rank, and nobody assigns a role at or above
+  their own, except owners: they may assign `ADMIN` and manage other owners. `OWNER` is never assigned here
+  (ownership transfer is not built). Members may lower, never raise, their own role, and leave instead of
+  removing themselves.
+- **At least one owner:** the last `ACTIVE` owner cannot be demoted, removed or leave.
+- **Errors:** non-members **404**, missing permission **403**, rank, self-change and last-owner violations **409**.
+- **Concurrency:** each change runs in one transaction that first locks the organization row
+  (`SELECT … FOR UPDATE`), then re-reads the actor's and the target's memberships and the owner count. Changes in
+  one organization therefore run one at a time, so two owners demoting each other, or leaving together, cannot
+  leave zero owners. Tested in `tenant-isolation.int.test.ts`.
+- **Immediate effect:** `requireAccess` reads the membership from the database on every request (no session
+  cache), so a removed member loses access, and a demoted one their permissions, on their next request.
+- **Removal** deletes the membership row (people can be invited again later); the audit events
+  `member.role_changed` (from, to), `member.removed` and `member.left` keep the history.
 
 ## Tenant isolation
 

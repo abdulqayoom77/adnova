@@ -25,6 +25,13 @@ import {
   type InvitationAcceptor,
   type InvitationSummary,
 } from "../domain/invitation";
+import {
+  assignableRolesFor,
+  leaveViolation,
+  removalViolation,
+  type AssignableRole,
+  type MemberState,
+} from "../domain/member-management";
 import { canPerform, type MemberSummary } from "../domain/organization";
 
 import type { OrganizationService } from "./organization-service";
@@ -68,8 +75,18 @@ export interface PendingInvitationView extends InvitationSummary {
   readonly isExpired: boolean;
 }
 
+/** A member on the team page, with what the viewer may do to them (hints; the API decides). */
+export interface MemberView extends MemberSummary {
+  readonly isSelf: boolean;
+  /** Roles the viewer may move this member to; empty when they cannot change the role. */
+  readonly assignableRoles: AssignableRole[];
+  readonly canRemove: boolean;
+}
+
 export interface TeamView {
-  readonly members: Page<MemberSummary>;
+  readonly members: Page<MemberView>;
+  /** False for the last owner, who cannot leave. */
+  readonly canLeave: boolean;
   readonly pendingInvitations: Page<PendingInvitationView>;
   /** Roles the actor may invite with; empty when the actor cannot invite. */
   readonly invitableRoles: InvitableRole[];
@@ -195,15 +212,29 @@ export function createInvitationService(deps: InvitationServiceDeps): Invitation
       const access = await organizations.requireAccess(actor, organizationId, "members.read");
       const page = toSkipTake(query);
       const canInvite = canPerform(access, INVITE_PERMISSION);
-      const [members, pending] = await Promise.all([
+      const [members, pending, activeOwnerCount] = await Promise.all([
         repository.listMembers(organizationId, page),
         canInvite
           ? repository.listPending(organizationId, page)
           : Promise.resolve({ items: [], total: 0 }),
+        repository.countActiveOwners(organizationId),
       ]);
       const current = now();
+      const self: MemberState = { userId: actor.userId, role: access.role, status: "ACTIVE" };
       return {
-        members,
+        members: {
+          total: members.total,
+          items: members.items.map((member) => {
+            const context = { actor: self, target: member, activeOwnerCount };
+            return {
+              ...member,
+              isSelf: member.userId === actor.userId,
+              assignableRoles: assignableRolesFor(context),
+              canRemove: removalViolation(context) === null,
+            };
+          }),
+        },
+        canLeave: leaveViolation(self, activeOwnerCount) === null,
         pendingInvitations: {
           total: pending.total,
           items: pending.items.map((invitation) => ({

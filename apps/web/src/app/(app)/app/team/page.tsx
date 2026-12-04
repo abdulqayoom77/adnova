@@ -11,7 +11,13 @@ import { routes } from "@/lib/routes";
 import { getInvitationService, getOrganizationService } from "@/lib/server/services";
 import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/modules/auth";
-import { InviteMemberForm, ReissueInvitationButton } from "@/modules/organizations/client";
+import {
+  InviteMemberForm,
+  LeaveOrganizationButton,
+  MemberRoleSelect,
+  ReissueInvitationButton,
+  RemoveMemberButton,
+} from "@/modules/organizations/client";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -146,16 +152,39 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
           {team.members.items.map((member) => (
             <li
               key={member.userId}
-              className="flex flex-col gap-1 p-4 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{member.name}</p>
+                <p className="truncate text-sm font-medium">
+                  {member.name}
+                  {member.isSelf ? <span className="text-muted-foreground"> (you)</span> : null}
+                </p>
                 <p className="truncate text-sm text-muted-foreground">{member.email}</p>
+                {member.status === "SUSPENDED" ? (
+                  <p className="text-sm text-muted-foreground">Suspended</p>
+                ) : null}
               </div>
-              <p className="text-sm text-muted-foreground">
-                {roleLabel[member.role]}
-                {member.status === "SUSPENDED" ? " · Suspended" : ""}
-              </p>
+              <div className="flex flex-wrap items-start gap-2 sm:justify-end">
+                {member.assignableRoles.length > 0 ? (
+                  <MemberRoleSelect
+                    organizationId={organization.id}
+                    userId={member.userId}
+                    name={member.name}
+                    currentRole={member.role}
+                    roles={member.assignableRoles}
+                  />
+                ) : (
+                  <p className="py-2 text-sm text-muted-foreground">{roleLabel[member.role]}</p>
+                )}
+                {member.canRemove ? (
+                  <RemoveMemberButton
+                    organizationId={organization.id}
+                    organizationName={organization.name}
+                    userId={member.userId}
+                    name={member.name}
+                  />
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -164,6 +193,25 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
             Showing the first {team.members.items.length} of {team.members.total} members.
           </p>
         ) : null}
+      </section>
+
+      <section aria-labelledby="leave-heading" className="grid gap-3">
+        <h2 id="leave-heading" className="text-sm font-medium text-muted-foreground">
+          Your membership
+        </h2>
+        {team.canLeave ? (
+          <div>
+            <LeaveOrganizationButton
+              organizationId={organization.id}
+              organizationName={organization.name}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            You are the only owner, so you cannot leave {organization.name}. An organization must
+            keep at least one owner.
+          </p>
+        )}
       </section>
     </div>
   );

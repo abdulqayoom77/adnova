@@ -69,6 +69,11 @@ key** `(organization_id, workspace_id)`. The database then rejects a row whose w
 - **Transactions:** any operation writing more than one row, or reading then writing on the basis of the read, runs in
   `db.$transaction(async (tx) => …)`. Example: `createWithOwner` creates the organization, the membership and the
   default workspace atomically.
+- **Invariants across rows** (such as "an organization keeps at least one owner") need a lock, because two
+  transactions can each read a valid state and then together write an invalid one. Lock the parent row first with
+  a parameterized `` tx.$queryRaw`SELECT id FROM organizations WHERE id = ${id}::uuid FOR UPDATE` ``, then re-read
+  what the rule depends on and decide inside the same transaction. Example:
+  `PrismaMemberRepository.withLockedMemberships`.
 - **No N+1 queries:** never query inside a loop over results. Use `include`/`select` for relations, or one
   `where: { id: { in: ids } }` query and a map.
 - **Indexes follow queries:** add an index for each filter and sort combination a real query uses on a growing table,

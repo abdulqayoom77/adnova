@@ -144,7 +144,27 @@ function setup(
         .map(summary);
       return Promise.resolve({ items, total: items.length });
     },
-    listMembers: () => Promise.resolve({ items: [], total: 0 }),
+    listMembers: (organizationId) => {
+      const items = [...memberships]
+        .filter(([key]) => key.startsWith(`${organizationId}:`))
+        .map(([key, role]) => {
+          const userId = key.slice(organizationId.length + 1);
+          return {
+            userId,
+            name: userId,
+            email: `${userId}@example.com`,
+            role,
+            status: "ACTIVE" as const,
+          };
+        });
+      return Promise.resolve({ items, total: items.length });
+    },
+    countActiveOwners: (organizationId) =>
+      Promise.resolve(
+        [...memberships].filter(
+          ([key, role]) => key.startsWith(`${organizationId}:`) && role === "OWNER",
+        ).length,
+      ),
   };
 
   const email: EmailSender = {
@@ -433,6 +453,40 @@ describe("getTeam", () => {
     const team = await service.getTeam({ userId: "member" }, ORG_ID, { page: 1, limit: 20 });
     expect(team.invitableRoles).toEqual([]);
     expect(team.pendingInvitations).toEqual({ items: [], total: 0 });
+  });
+
+  it("tells each viewer which members they may manage, and that the only owner cannot leave", async () => {
+    const { service } = setup();
+
+    const asOwner = await service.getTeam(owner, ORG_ID, { page: 1, limit: 20 });
+    const byId = new Map(asOwner.members.items.map((member) => [member.userId, member]));
+    expect(byId.get("owner")).toMatchObject({
+      isSelf: true,
+      assignableRoles: [],
+      canRemove: false,
+    });
+    expect(byId.get("admin")).toMatchObject({
+      isSelf: false,
+      assignableRoles: ["MANAGER", "MEMBER"],
+      canRemove: true,
+    });
+    expect(asOwner.canLeave).toBe(false);
+
+    const asAdmin = await service.getTeam(admin, ORG_ID, { page: 1, limit: 20 });
+    const adminView = new Map(asAdmin.members.items.map((member) => [member.userId, member]));
+    expect(adminView.get("owner")).toMatchObject({ assignableRoles: [], canRemove: false });
+    expect(adminView.get("admin")).toMatchObject({ assignableRoles: ["MANAGER", "MEMBER"] });
+    expect(adminView.get("member")).toMatchObject({
+      assignableRoles: ["MANAGER"],
+      canRemove: true,
+    });
+    expect(asAdmin.canLeave).toBe(true);
+
+    const asMember = await service.getTeam({ userId: "member" }, ORG_ID, { page: 1, limit: 20 });
+    expect(asMember.members.items.every((member) => member.assignableRoles.length === 0)).toBe(
+      true,
+    );
+    expect(asMember.members.items.every((member) => !member.canRemove)).toBe(true);
   });
 
   it("denies non-members", async () => {

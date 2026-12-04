@@ -181,3 +181,7 @@ file dropzone, user avatar, status badge, filter bar.
 | organizations | `InvitationLinkDialog`       | Client | Internal (used by the two below) |
 | organizations | `ReissueInvitationButton`    | Client | `@/modules/organizations/client` |
 | organizations | `AcceptInvitationPanel`      | Client | `@/modules/organizations/client` |
+| organizations | `MemberRoleSelect`           | Client | `@/modules/organizations/client` |
+| organizations | `RemoveMemberButton`         | Client | `@/modules/organizations/client` |
+| organizations | `LeaveOrganizationButton`    | Client | `@/modules/organizations/client` |
+| organizations | `ConfirmDialog`              | Client | Internal (remove and leave)      |

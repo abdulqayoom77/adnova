@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { assignClientIp } from "./support/client-ip";
+import { expectNoAxeViolations, expectNoHorizontalOverflow } from "./support/quality";
 
 /*
  * Rendered-page quality gates: WCAG 2.1 A/AA (axe) in both themes, and no horizontal
@@ -16,25 +16,6 @@ const PUBLIC_PAGES = [
   { name: "not-found", path: "/this-page-does-not-exist" },
   { name: "invite", path: "/invite" },
 ] as const;
-
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
-
-async function expectNoAxeViolations(page: Page): Promise<void> {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-  const summary = results.violations.map(
-    (violation) =>
-      `${violation.id} (${violation.impact ?? "unknown"}): ${violation.help} → ` +
-      violation.nodes.map((node) => node.target.join(" ")).join(", "),
-  );
-  expect(summary, "axe WCAG 2.1 AA violations").toEqual([]);
-}
-
-async function expectNoHorizontalOverflow(page: Page): Promise<void> {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow, "page scrolls horizontally").toBeLessThanOrEqual(0);
-}
 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accessibility (${colorScheme} theme)`, () => {

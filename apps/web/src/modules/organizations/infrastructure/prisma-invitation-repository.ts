@@ -172,6 +172,10 @@ export class PrismaInvitationRepository implements InvitationRepository {
     return { items, total };
   }
 
+  countActiveOwners(organizationId: string): Promise<number> {
+    return this.db.membership.count({ where: { organizationId, role: "OWNER", status: "ACTIVE" } });
+  }
+
   async listMembers(
     organizationId: string,
     page: { skip: number; take: number },

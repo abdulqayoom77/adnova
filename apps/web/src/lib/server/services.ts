@@ -3,10 +3,13 @@ import "server-only";
 import { EMAIL_VERIFICATION_REQUIRED } from "@/modules/auth";
 import {
   PrismaInvitationRepository,
+  PrismaMemberRepository,
   PrismaOrganizationRepository,
   createInvitationService,
+  createMemberService,
   createOrganizationService,
   type InvitationService,
+  type MemberService,
   type OrganizationService,
 } from "@/modules/organizations";
 import {
@@ -29,6 +32,7 @@ import { createInMemoryRateLimiter, type RateLimiter } from "./rate-limit";
 let organizations: OrganizationService | undefined;
 let workspaces: WorkspaceService | undefined;
 let invitations: InvitationService | undefined;
+let members: MemberService | undefined;
 let invitationIssueLimiter: RateLimiter | undefined;
 let invitationAcceptLimiter: RateLimiter | undefined;
 
@@ -70,6 +74,14 @@ export function getInvitationService(): InvitationService {
     });
   }
   return invitations;
+}
+
+export function getMemberService(): MemberService {
+  members ??= createMemberService({
+    repository: new PrismaMemberRepository(getDb()),
+    organizations: getOrganizationService(),
+  });
+  return members;
 }
 
 /** Creating and re-issuing invitations (and sending their emails): 30 per hour per user. */

@@ -6,4 +6,10 @@ export {
   roleRank,
   type OrganizationRole,
 } from "./roles";
-export { canManageMember, hasAllPermissions, hasPermission, permissionsFor } from "./policy";
+export {
+  canManageMember,
+  canRemoveMember,
+  hasAllPermissions,
+  hasPermission,
+  permissionsFor,
+} from "./policy";
