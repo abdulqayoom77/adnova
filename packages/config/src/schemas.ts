@@ -44,6 +44,50 @@ function refineStorage(value: StorageFields, ctx: z.RefinementCtx): void {
   }
 }
 
+/**
+ * Outbound email (ADR 0007). `EMAIL_PROVIDER` picks the adapter in the web composition root:
+ *  - `disabled` (default): nothing is sent; invitations are delivered by copy link only.
+ *  - `dev-outbox`: rendered emails are written to a local folder. Never allowed in production.
+ *  - `resend`: sent through Resend; needs `RESEND_API_KEY` and an `EMAIL_FROM` on a verified domain.
+ */
+export const EMAIL_PROVIDERS = ["disabled", "dev-outbox", "resend"] as const;
+export type EmailProvider = (typeof EMAIL_PROVIDERS)[number];
+
+const emailShape = {
+  EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).default("disabled"),
+  EMAIL_FROM: z.string().trim().min(3).max(320).optional(),
+  RESEND_API_KEY: z.string().trim().min(1).optional(),
+  DEV_OUTBOX_DIR: z.string().trim().min(1).default(".dev-outbox"),
+};
+
+interface EmailFields {
+  readonly NODE_ENV: string;
+  readonly EMAIL_PROVIDER: EmailProvider;
+  readonly EMAIL_FROM?: string | undefined;
+  readonly RESEND_API_KEY?: string | undefined;
+}
+
+function refineEmail(value: EmailFields, ctx: z.RefinementCtx): void {
+  if (value.EMAIL_PROVIDER === "dev-outbox" && value.NODE_ENV === "production") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["EMAIL_PROVIDER"],
+      message: '"dev-outbox" writes emails to local disk and is not allowed in production',
+    });
+  }
+  if (value.EMAIL_PROVIDER === "resend") {
+    for (const key of ["RESEND_API_KEY", "EMAIL_FROM"] as const) {
+      if (value[key] === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: 'is required when EMAIL_PROVIDER is "resend"',
+        });
+      }
+    }
+  }
+}
+
 export const publicEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: httpUrl,
 });
@@ -60,8 +104,12 @@ export const webServerEnvSchema = z
     REDIS_URL: redisUrl.optional(),
     SENTRY_DSN: z.url().optional(),
     ...storageShape,
+    ...emailShape,
   })
-  .superRefine(refineStorage);
+  .superRefine((value, ctx) => {
+    refineStorage(value, ctx);
+    refineEmail(value, ctx);
+  });
 
 export const workerEnvSchema = z
   .object({

@@ -6,6 +6,7 @@ export { checkDatabaseHealth, type DependencyHealth, type RawQueryable } from ".
 export { Prisma, PrismaClient } from "./generated/prisma/client";
 export type {
   Account,
+  Invitation,
   Membership,
   Organization,
   Session,
@@ -14,6 +15,7 @@ export type {
   Workspace,
 } from "./generated/prisma/client";
 export {
+  InvitationStatus,
   MembershipStatus,
   OrganizationRole,
   OrganizationStatus,

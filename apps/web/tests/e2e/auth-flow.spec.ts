@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { assignClientIp } from "./support/client-ip";
+
 /*
  * Full sign-up → organization → sign-out flow. Requires the web server to be
  * connected to a migrated PostgreSQL database (always true in CI's e2e job).
@@ -15,6 +17,7 @@ test.describe("account lifecycle", () => {
 
     const email = `e2e-${Date.now().toString(36)}@example.test`;
 
+    await assignClientIp(page);
     await page.goto("/sign-up");
     await page.getByLabel("Full name").fill("Avery Example");
     await page.getByLabel("Work email").fill(email);
@@ -46,6 +49,7 @@ test.describe("account lifecycle", () => {
       "Database is not reachable; skipping database-backed flow",
     );
 
+    await assignClientIp(page);
     await page.goto("/sign-in");
     await page.getByLabel("Work email").fill("nobody@example.test");
     await page.getByLabel("Password").fill("definitely-wrong-password");

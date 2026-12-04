@@ -27,6 +27,25 @@ with a message that lists variable **names**, never values. Blank values count a
 | `STORAGE_SECRET_ACCESS_KEY` | web, worker            | no*      | Secret                                                                                |
 | `STORAGE_BUCKET`            | web, worker            | no*      |                                                                                       |
 | `SENTRY_DSN`                | web, worker            | no       | Error monitoring; not wired to the SDK yet                                            |
+| `EMAIL_PROVIDER`            | web (server)           | no       | `disabled` (default) · `dev-outbox` · `resend`. See below                             |
+| `EMAIL_FROM`                | web (server)           | resend   | Sender on a verified domain, e.g. `ADNOVA <team@mail.example.com>`                    |
+| `RESEND_API_KEY`            | web (server)           | resend   | Secret                                                                                |
+| `DEV_OUTBOX_DIR`            | web (server)           | no       | Folder for `dev-outbox`, default `.dev-outbox` (git-ignored)                          |
+
+## Email
+
+Outbound email goes through one port with three adapters, chosen by `EMAIL_PROVIDER`
+([ADR 0007](../decisions/0007-email-delivery-before-custom-domain.md)):
+
+- **`disabled`** (default): nothing is sent. Invitations are delivered by copy link only. Production uses this
+  until a sending domain is verified, because `*.vercel.app` cannot be verified with any provider.
+- **`dev-outbox`**: each email is written as `.json` and `.html` to `DEV_OUTBOX_DIR`, relative to the web
+  app's working directory (`apps/web/.dev-outbox/` under `pnpm dev`). Use it to see invitation emails locally.
+  Validation **refuses it when `NODE_ENV=production`**. The files contain working invite links, so do not share
+  them.
+- **`resend`**: sends through Resend. Validation requires `RESEND_API_KEY` and `EMAIL_FROM`.
+
+Copy-link invitations work in every mode.
 
 ## Rules
 

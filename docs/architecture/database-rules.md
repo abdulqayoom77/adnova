@@ -33,8 +33,21 @@ Prisma models.
 Current models:
 
 - **Better Auth:** `User`, `Session`, `Account`, `Verification`.
-- **Tenancy:** `Organization`, `Membership` (unique per user and organization), and `Workspace` (slug unique per
-  organization).
+- **Tenancy:** `Organization`, `Membership` (unique per user and organization), `Invitation` (pending, accepted or
+  revoked; stores only the hash of its link token) and `Workspace` (slug unique per organization).
+
+`Invitation` has a **partial unique index**, `invitations (organization_id, email) WHERE status = 'PENDING'`
+(`invitations_organization_id_email_pending_key`), so the database allows one pending invitation per email and
+organization while keeping accepted and revoked history. It is declared in `schema.prisma` with
+`@@unique(..., where: { status: "PENDING" })`, which needs Prisma's **`partialIndexes` preview feature** (enabled in
+the `generator` block). When upgrading Prisma:
+
+- read the release notes for `partialIndexes`: if it became generally available, remove it from `previewFeatures`;
+  if its syntax changed, update the declaration;
+- run `pnpm db:check-drift` on a migrated database: drift on this index means Prisma no longer reads or writes the
+  `WHERE` clause the same way, so fix the schema; never edit the applied migration;
+- run `pnpm test:integration`: "enforces one pending invitation per email in the database, not only in the service"
+  inserts through the repository past the service check and fails if the index is missing or no longer partial.
 
 `Workspace` also has `@@unique([organizationId, id])` so that workspace-owned tables can use a **composite foreign
 key** `(organization_id, workspace_id)`. The database then rejects a row whose workspace belongs to another organization.
@@ -43,6 +56,8 @@ key** `(organization_id, workspace_id)`. The database then rejects a row whose w
 
 - **Every** query on tenant-owned data filters by `organizationId`, including lookups by id:
   `findFirst({ where: { id, organizationId } })`. Never use `findUnique({ where: { id } })` alone.
+  The one exception is a lookup by a secret token hash (`Session.token`, `Invitation.tokenHash`): the token itself
+  is the capability, and the organization comes from the row it finds.
 - Updates and deletes use `updateMany`/`deleteMany` with `organizationId` in `where` (check the count), or verify
   ownership inside the same transaction.
 - The organization id always comes from a check that has already passed `requireAccess`. Never take it from a request

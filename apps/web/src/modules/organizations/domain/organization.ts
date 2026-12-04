@@ -43,3 +43,12 @@ export function withSlugSuffix(slug: string, suffix: string): string {
 export function canPerform(access: OrganizationAccess, permission: Permission): boolean {
   return hasPermission(access.role, permission);
 }
+
+/** A member as shown on the team page. */
+export interface MemberSummary {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: OrganizationRole;
+  readonly status: "ACTIVE" | "SUSPENDED";
+}

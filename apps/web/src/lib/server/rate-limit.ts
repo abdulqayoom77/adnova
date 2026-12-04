@@ -1,5 +1,7 @@
 import "server-only";
 
+import { AppError, ErrorCode } from "@adnova/shared";
+
 /**
  * Rate-limiting boundary.
  *
@@ -57,4 +59,12 @@ export function createInMemoryRateLimiter(options: FixedWindowOptions): RateLimi
       });
     },
   };
+}
+
+/** Consumes one unit for `key` and throws `RATE_LIMITED` (429) when the limit is exceeded. */
+export async function enforceRateLimit(limiter: RateLimiter, key: string): Promise<void> {
+  const result = await limiter.consume(key);
+  if (!result.allowed) {
+    throw new AppError(ErrorCode.RATE_LIMITED, "Too many requests. Please try again later.");
+  }
 }

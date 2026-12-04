@@ -9,6 +9,13 @@ import { getDb } from "@/lib/server/db";
 import { getServerEnv } from "@/lib/server/env";
 
 /**
+ * The single email-verification switch. Better Auth enforces it at sign-in, and invitation
+ * acceptance requires a verified address when it is on (ADR 0007). It stays off until a sending
+ * domain is verified, because there is no way to deliver verification emails before then.
+ */
+export const EMAIL_VERIFICATION_REQUIRED = false;
+
+/**
  * Better Auth configuration — the single place authentication is configured.
  *
  * Decisions (see docs/decisions/0004-authentication-better-auth.md):
@@ -33,7 +40,7 @@ function createAuth() {
       minPasswordLength: 10,
       maxPasswordLength: 128,
       autoSignIn: true,
-      requireEmailVerification: false,
+      requireEmailVerification: EMAIL_VERIFICATION_REQUIRED,
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7, // 7 days
