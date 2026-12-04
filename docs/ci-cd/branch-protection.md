@@ -29,6 +29,10 @@ Add these after the workflows have run at least once, so that GitHub knows their
 - `Dependency audit`
 - `Dependency review` (PR-only job)
 
+On a private repository without GitHub Advanced Security, `CodeQL` and `Dependency review` are skipped
+(see [workflows](workflows.md#securityyml)). GitHub treats a skipped required check as passing, so you can
+list them now and they start enforcing once `ADVANCED_SECURITY_ENABLED` is set.
+
 Requiring the single aggregate `CI passed` check means jobs can be added to or renamed in `ci.yml` without
 editing branch protection.
 

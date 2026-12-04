@@ -33,13 +33,17 @@ Triggers: PRs into `main`, pushes to `main`, weekly (Monday 03:17 UTC), manual.
 
 | Job                 | What                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------- |
+| `advanced-security` | Decides whether the two Advanced Security jobs below run (see note)                    |
 | `codeql`            | CodeQL `javascript-typescript`, `security-extended` queries, results in Code scanning  |
 | `secrets`           | Gitleaks CLI (image pinned by digest) over the **full git history**, findings redacted |
 | `audit`             | `pnpm audit --audit-level high` against the lockfile                                   |
 | `dependency-review` | PRs only: fails on new high/critical vulnerabilities or GPL/AGPL licences              |
 
-Dependency review requires the repository's dependency graph to be enabled. It is on by default for public
-repositories; for private ones it needs GitHub Advanced Security.
+**Private repositories.** Uploading CodeQL results and dependency review both need GitHub Advanced Security
+on private repositories (they are free on public ones). On a private repository without it, `codeql` and
+`dependency-review` are **skipped**, not failed, and the run shows a notice. Once Advanced Security is
+enabled, set the repository variable `ADVANCED_SECURITY_ENABLED` to `true` (Settings → Secrets and
+variables → Actions → Variables) to run them. Gitleaks and the dependency audit always run.
 
 ## `deploy.yml`: placeholder
 

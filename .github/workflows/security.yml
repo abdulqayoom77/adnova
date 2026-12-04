@@ -18,8 +18,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Code scanning uploads and dependency review are free on public repositories but need
+  # GitHub Advanced Security on private ones. Without it those jobs fail, so they are skipped
+  # on private repositories unless the repository variable ADVANCED_SECURITY_ENABLED is "true".
+  # The API is queried (rather than the event payload) because scheduled runs carry no repository data.
+  advanced-security:
+    name: Detect Advanced Security availability
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.detect.outputs.enabled }}
+    steps:
+      - name: Check repository visibility
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          OVERRIDE: ${{ vars.ADVANCED_SECURITY_ENABLED }}
+        run: |
+          private="$(gh api "repos/${REPOSITORY}" --jq '.private')"
+          if [ "${private}" = "false" ] || [ "${OVERRIDE}" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Private repository without Advanced Security: CodeQL and dependency review are skipped. Set the repository variable ADVANCED_SECURITY_ENABLED=true once it is enabled."
+          fi
+
   codeql:
     name: CodeQL (JavaScript/TypeScript)
+    needs: advanced-security
+    if: needs.advanced-security.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -84,7 +112,8 @@ jobs:
 
   dependency-review:
     name: Dependency review
-    if: github.event_name == 'pull_request'
+    needs: advanced-security
+    if: github.event_name == 'pull_request' && needs.advanced-security.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
