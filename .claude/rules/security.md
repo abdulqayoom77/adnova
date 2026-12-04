@@ -25,8 +25,14 @@ Model: `docs/security/overview.md`. Pre-merge list: `docs/security/checklist.md`
   - add new permissions to `catalogue.ts`, grant them in `roles.ts`, and update the policy tests.
 - **Tenant isolation:** non-members get `NOT_FOUND` (404), not `FORBIDDEN`, so tenants cannot be enumerated.
   Every new tenant-owned resource gets cases in `tenant-isolation.int.test.ts`.
-- Role changes: use `canManageMember`. Nobody manages an equal or higher role. Owners cannot be removed in a way
-  that leaves an organization with no owner.
+- Member management: use `canManageMember` (role changes) and `canRemoveMember` (removal), plus the rules in
+  `modules/organizations/domain/member-management.ts`:
+  - non-owners manage only members ranked below them and assign only roles below their own;
+  - owners may manage anyone, including other owners, and may assign `ADMIN`;
+  - `OWNER` is never assigned (no ownership transfer);
+  - the last active owner can never be demoted, removed or leave, also under concurrent requests (organization
+    row lock);
+  - rank violations are `403`; self-change and last-owner violations are `409`.
 - **Secrets:**
   - env only, validated in `packages/config`, read only at configuration boundaries;
   - never put them in `NEXT_PUBLIC_*`, client components, logs, error messages, fixtures or screenshots;

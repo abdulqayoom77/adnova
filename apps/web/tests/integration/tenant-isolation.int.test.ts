@@ -7,10 +7,13 @@ import type { Actor } from "@adnova/shared";
 
 import {
   PrismaInvitationRepository,
+  PrismaMemberRepository,
   PrismaOrganizationRepository,
   createInvitationService,
+  createMemberService,
   createOrganizationService,
   type InvitationAcceptor,
+  type MemberRepository,
   type OrganizationSummary,
 } from "@/modules/organizations";
 import { PrismaWorkspaceRepository, createWorkspaceService } from "@/modules/workspaces";
@@ -394,6 +397,260 @@ describe("invitations", () => {
     await expect(
       invitations.createInvitation(bob, bobOrg.id, { email: "dana@example.test", role: "MEMBER" }),
     ).resolves.toBeDefined();
+  });
+});
+
+describe("member management", () => {
+  const members = createMemberService({
+    repository: new PrismaMemberRepository(prisma),
+    organizations,
+  });
+
+  async function addMember(
+    organizationId: string,
+    role: "OWNER" | "ADMIN" | "MANAGER" | "MEMBER",
+  ): Promise<Actor> {
+    const actor = await createUser(`${role}-member`);
+    // OWNER cannot be granted through the app (no ownership transfer yet); seed it directly.
+    await prisma.membership.create({ data: { organizationId, userId: actor.userId, role } });
+    return actor;
+  }
+
+  async function roleOf(organizationId: string, actor: Actor) {
+    const membership = await prisma.membership.findUnique({
+      where: { organizationId_userId: { organizationId, userId: actor.userId } },
+      select: { role: true },
+    });
+    return membership?.role ?? null;
+  }
+
+  function activeOwners(organizationId: string) {
+    return prisma.membership.count({ where: { organizationId, role: "OWNER", status: "ACTIVE" } });
+  }
+
+  it("lets an owner change a role and remove a member", async () => {
+    const dana = await addMember(aliceOrg.id, "MEMBER");
+    const changed = await members.changeMemberRole(alice, aliceOrg.id, dana.userId, {
+      role: "ADMIN",
+    });
+    expect(changed).toMatchObject({ previousRole: "MEMBER", member: { role: "ADMIN" } });
+    expect(await roleOf(aliceOrg.id, dana)).toBe("ADMIN");
+
+    await members.removeMember(alice, aliceOrg.id, dana.userId);
+    expect(await roleOf(aliceOrg.id, dana)).toBeNull();
+  });
+
+  it("denies another organization's members with NOT FOUND for every action", async () => {
+    const dana = await addMember(aliceOrg.id, "MEMBER");
+    await expect(
+      members.changeMemberRole(bob, aliceOrg.id, dana.userId, { role: "MANAGER" }),
+    ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+    await expect(members.removeMember(bob, aliceOrg.id, dana.userId)).rejects.toMatchObject({
+      code: "RESOURCE_NOT_FOUND",
+    });
+    await expect(members.leaveOrganization(bob, aliceOrg.id)).rejects.toMatchObject({
+      code: "RESOURCE_NOT_FOUND",
+    });
+    expect(await roleOf(aliceOrg.id, dana)).toBe("MEMBER");
+  });
+
+  it("never reaches a member of another organization through your own", async () => {
+    const bobsMember = await addMember(bobOrg.id, "MEMBER");
+    await expect(
+      members.changeMemberRole(alice, aliceOrg.id, bobsMember.userId, { role: "MANAGER" }),
+    ).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+    await expect(members.removeMember(alice, aliceOrg.id, bobsMember.userId)).rejects.toMatchObject(
+      { code: "RESOURCE_NOT_FOUND" },
+    );
+    expect(await roleOf(bobOrg.id, bobsMember)).toBe("MEMBER");
+  });
+
+  it("denies under-privileged members with FORBIDDEN", async () => {
+    const manager = await addMember(aliceOrg.id, "MANAGER");
+    const member = await addMember(aliceOrg.id, "MEMBER");
+    await expect(
+      members.changeMemberRole(manager, aliceOrg.id, member.userId, { role: "MANAGER" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(members.removeMember(manager, aliceOrg.id, member.userId)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(
+      members.changeMemberRole(member, aliceOrg.id, manager.userId, { role: "MEMBER" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await roleOf(aliceOrg.id, member)).toBe("MEMBER");
+    expect(await roleOf(aliceOrg.id, manager)).toBe("MANAGER");
+  });
+
+  it("rejects rank violations with FORBIDDEN, like invitations", async () => {
+    const admin = await addMember(aliceOrg.id, "ADMIN");
+    const otherAdmin = await addMember(aliceOrg.id, "ADMIN");
+    const member = await addMember(aliceOrg.id, "MEMBER");
+    await expect(
+      members.changeMemberRole(admin, aliceOrg.id, otherAdmin.userId, { role: "MEMBER" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      members.changeMemberRole(admin, aliceOrg.id, member.userId, { role: "ADMIN" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      members.changeMemberRole(admin, aliceOrg.id, alice.userId, { role: "MEMBER" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(members.removeMember(admin, aliceOrg.id, alice.userId)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(members.removeMember(admin, aliceOrg.id, otherAdmin.userId)).rejects.toMatchObject(
+      { code: "FORBIDDEN" },
+    );
+    expect(await roleOf(aliceOrg.id, alice)).toBe("OWNER");
+    expect(await roleOf(aliceOrg.id, otherAdmin)).toBe("ADMIN");
+  });
+
+  it("never demotes, removes or lets the last owner leave", async () => {
+    await expect(
+      members.changeMemberRole(alice, aliceOrg.id, alice.userId, { role: "ADMIN" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(members.removeMember(alice, aliceOrg.id, alice.userId)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await expect(members.leaveOrganization(alice, aliceOrg.id)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(await roleOf(aliceOrg.id, alice)).toBe("OWNER");
+    expect(await activeOwners(aliceOrg.id)).toBe(1);
+  });
+
+  it("lets members leave, and an owner leave while another owner remains", async () => {
+    const member = await addMember(aliceOrg.id, "MEMBER");
+    await members.leaveOrganization(member, aliceOrg.id);
+    expect(await roleOf(aliceOrg.id, member)).toBeNull();
+
+    const carol = await addMember(aliceOrg.id, "OWNER");
+    await members.leaveOrganization(alice, aliceOrg.id);
+    expect(await roleOf(aliceOrg.id, alice)).toBeNull();
+    expect(await roleOf(aliceOrg.id, carol)).toBe("OWNER");
+  });
+
+  // Below Prisma's 2 s interactive-transaction maxWait, so a database that runs transactions one at
+  // a time (the local `prisma dev` server) can still start the second one after the first.
+  const BARRIER_TIMEOUT_MS = 1_000;
+
+  /**
+   * The real repository with a barrier between reading and deciding. Each transaction, after its
+   * last read (the owner count) and before it decides or writes, waits until the other
+   * transaction has also finished its reads, or until the timeout.
+   *
+   * - Without the organization lock both transactions get past their reads, meet at the barrier
+   *   and both write on the basis of "two owners", which leaves none: the test fails.
+   * - With the lock the second transaction is blocked on `FOR UPDATE` until the first commits,
+   *   so it cannot reach the barrier while the first waits there; the first times out, commits,
+   *   and the second then reads the new state. `metAtBarrier()` is false.
+   */
+  function racingMembers(): {
+    service: ReturnType<typeof createMemberService>;
+    metAtBarrier: () => boolean;
+  } {
+    const real = new PrismaMemberRepository(prisma);
+    let waiting = 0;
+    let spent = false;
+    let met = false;
+    let releaseAll: () => void = () => undefined;
+    const allArrived = new Promise<void>((resolve) => {
+      releaseAll = resolve;
+    });
+    async function afterReads(): Promise<void> {
+      if (spent) return; // The other transaction already passed the barrier and committed.
+      if (waiting > 0) {
+        // The other transaction finished its reads and is still waiting: both read before either
+        // wrote. Only possible without the lock.
+        met = true;
+        releaseAll();
+        return;
+      }
+      waiting += 1;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, BARRIER_TIMEOUT_MS);
+      });
+      await Promise.race([allArrived, timeout]);
+      clearTimeout(timer);
+      waiting -= 1;
+      spent = true;
+    }
+    const repository: MemberRepository = {
+      withLockedMemberships: (organizationId, work) =>
+        real.withLockedMemberships(organizationId, (memberships) =>
+          work({
+            findMember: (userId) => memberships.findMember(userId),
+            countActiveOwners: async () => {
+              const count = await memberships.countActiveOwners();
+              await afterReads();
+              return count;
+            },
+            updateRole: (userId, role) => memberships.updateRole(userId, role),
+            remove: (userId) => memberships.remove(userId),
+          }),
+        ),
+    };
+    return {
+      service: createMemberService({ repository, organizations }),
+      metAtBarrier: () => met,
+    };
+  }
+
+  it("never leaves zero owners when two owners demote each other at the same time", async () => {
+    const carol = await addMember(aliceOrg.id, "OWNER");
+    const race = racingMembers();
+
+    const results = await Promise.allSettled([
+      race.service.changeMemberRole(alice, aliceOrg.id, carol.userId, { role: "ADMIN" }),
+      race.service.changeMemberRole(carol, aliceOrg.id, alice.userId, { role: "ADMIN" }),
+    ]);
+
+    expect(await activeOwners(aliceOrg.id)).toBe(1);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    // The loser was demoted first, so it now acts as an admin on an owner: a rank violation.
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: "FORBIDDEN" },
+    });
+    expect(race.metAtBarrier()).toBe(false);
+  });
+
+  it("never leaves zero owners when two owners leave at the same time", async () => {
+    const carol = await addMember(aliceOrg.id, "OWNER");
+    const race = racingMembers();
+
+    const results = await Promise.allSettled([
+      race.service.leaveOrganization(alice, aliceOrg.id),
+      race.service.leaveOrganization(carol, aliceOrg.id),
+    ]);
+
+    expect(await activeOwners(aliceOrg.id)).toBe(1);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: "CONFLICT" },
+    });
+    expect(race.metAtBarrier()).toBe(false);
+  });
+
+  it("takes effect immediately: a removed member loses access, a demoted one loses permissions", async () => {
+    const admin = await addMember(aliceOrg.id, "ADMIN");
+    const member = await addMember(aliceOrg.id, "MEMBER");
+    await expect(organizations.requireAccess(member, aliceOrg.id)).resolves.toMatchObject({
+      role: "MEMBER",
+    });
+
+    await members.removeMember(admin, aliceOrg.id, member.userId);
+    await expect(organizations.requireAccess(member, aliceOrg.id)).rejects.toMatchObject({
+      code: "RESOURCE_NOT_FOUND",
+    });
+    await expect(workspaces.listWorkspaces(member, aliceOrg.id)).rejects.toMatchObject({
+      code: "RESOURCE_NOT_FOUND",
+    });
+    expect(await organizations.listMyOrganizations(member)).toEqual([]);
+
+    await members.changeMemberRole(alice, aliceOrg.id, admin.userId, { role: "MEMBER" });
+    await expect(
+      organizations.requireAccess(admin, aliceOrg.id, "members.remove"),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
 

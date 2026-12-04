@@ -4,6 +4,7 @@ import {
   ORGANIZATION_ROLES,
   PERMISSIONS,
   canManageMember,
+  canRemoveMember,
   hasAllPermissions,
   hasPermission,
   isPermission,
@@ -50,20 +51,49 @@ describe("role policy", () => {
 });
 
 describe("canManageMember", () => {
-  it("never allows granting or removing ownership", () => {
-    expect(canManageMember("OWNER", "OWNER")).toBe(false);
+  it("never grants ownership", () => {
     expect(canManageMember("OWNER", "ADMIN", "OWNER")).toBe(false);
+    expect(canManageMember("OWNER", "OWNER", "OWNER")).toBe(false);
   });
 
-  it("lets owners manage admins and admins manage lower roles", () => {
+  it("lets owners manage anyone, including other owners (the caller keeps one owner)", () => {
+    expect(canManageMember("OWNER", "OWNER", "ADMIN")).toBe(true);
     expect(canManageMember("OWNER", "ADMIN", "MEMBER")).toBe(true);
-    expect(canManageMember("ADMIN", "MEMBER", "MANAGER")).toBe(true);
+    expect(canManageMember("OWNER", "MEMBER", "ADMIN")).toBe(true);
   });
 
-  it("prevents peers and lower roles from managing each other upward", () => {
-    expect(canManageMember("ADMIN", "ADMIN")).toBe(false);
+  it("lets admins manage lower roles, only below their own rank", () => {
+    expect(canManageMember("ADMIN", "MEMBER", "MANAGER")).toBe(true);
+    expect(canManageMember("ADMIN", "MANAGER", "MEMBER")).toBe(true);
     expect(canManageMember("ADMIN", "MEMBER", "ADMIN")).toBe(false);
+  });
+
+  it("prevents managing peers or higher ranks", () => {
+    expect(canManageMember("ADMIN", "ADMIN")).toBe(false);
+    expect(canManageMember("ADMIN", "OWNER", "MEMBER")).toBe(false);
+  });
+
+  it("requires members.manage_roles", () => {
     expect(canManageMember("MANAGER", "MEMBER")).toBe(false);
     expect(canManageMember("MEMBER", "MEMBER")).toBe(false);
+  });
+});
+
+describe("canRemoveMember", () => {
+  it("lets owners remove anyone (the caller keeps one owner)", () => {
+    expect(canRemoveMember("OWNER", "OWNER")).toBe(true);
+    expect(canRemoveMember("OWNER", "ADMIN")).toBe(true);
+  });
+
+  it("lets admins remove only lower ranks", () => {
+    expect(canRemoveMember("ADMIN", "MANAGER")).toBe(true);
+    expect(canRemoveMember("ADMIN", "MEMBER")).toBe(true);
+    expect(canRemoveMember("ADMIN", "ADMIN")).toBe(false);
+    expect(canRemoveMember("ADMIN", "OWNER")).toBe(false);
+  });
+
+  it("requires members.remove", () => {
+    expect(canRemoveMember("MANAGER", "MEMBER")).toBe(false);
+    expect(canRemoveMember("MEMBER", "MEMBER")).toBe(false);
   });
 });

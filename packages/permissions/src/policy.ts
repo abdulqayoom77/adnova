@@ -17,15 +17,17 @@ export function permissionsFor(role: OrganizationRole): readonly Permission[] {
 }
 
 /**
- * Whether `actor` may change or remove a member currently holding `target`,
- * optionally moving them to `nextRole`.
+ * Whether `actor` may change the role of a member currently holding `target`, optionally moving
+ * them to `nextRole`.
  *
  * Rules:
  *  - Requires `members.manage_roles`.
- *  - Nobody may modify a member of equal or higher rank, except owners managing admins and below.
- *  - Nobody may grant a role higher than their own.
- *  - The OWNER role is never granted or removed here: ownership transfer is a
- *    separate, explicitly confirmed operation.
+ *  - The OWNER role is never granted here: ownership transfer is a separate, explicitly
+ *    confirmed operation.
+ *  - Owners may manage anyone, including other owners. The caller must still make sure the
+ *    organization keeps at least one owner, which needs the current owner count.
+ *  - Everyone else may only manage members ranked below them, and only assign roles below
+ *    their own.
  */
 export function canManageMember(
   actor: OrganizationRole,
@@ -33,10 +35,20 @@ export function canManageMember(
   nextRole?: OrganizationRole,
 ): boolean {
   if (!hasPermission(actor, "members.manage_roles")) return false;
-  if (target === "OWNER" || nextRole === "OWNER") return false;
+  if (nextRole === "OWNER") return false;
+  if (actor === "OWNER") return true;
   if (roleRank(target) >= roleRank(actor)) return false;
-  if (nextRole !== undefined && roleRank(nextRole) >= roleRank(actor) && actor !== "OWNER") {
-    return false;
-  }
-  return true;
+  return nextRole === undefined || roleRank(nextRole) < roleRank(actor);
+}
+
+/**
+ * Whether `actor` may remove a member currently holding `target` from the organization.
+ *
+ * Requires `members.remove`. Owners may remove anyone (the caller keeps at least one owner);
+ * everyone else only members ranked below them.
+ */
+export function canRemoveMember(actor: OrganizationRole, target: OrganizationRole): boolean {
+  if (!hasPermission(actor, "members.remove")) return false;
+  if (actor === "OWNER") return true;
+  return roleRank(target) < roleRank(actor);
 }

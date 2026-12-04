@@ -3,6 +3,7 @@ import { z } from "zod";
 import { displayNameSchema, slugSchema } from "@adnova/validation";
 
 import { INVITABLE_ROLES, INVITATION_TOKEN_PATTERN } from "../domain/invitation";
+import { ASSIGNABLE_ROLES } from "../domain/member-management";
 
 export const createOrganizationInputSchema = z.object({
   name: displayNameSchema,
@@ -28,3 +29,9 @@ export const acceptInvitationInputSchema = z.object({
 });
 
 export type AcceptInvitationInput = z.output<typeof acceptInvitationInputSchema>;
+
+export const changeMemberRoleInputSchema = z.object({
+  role: z.enum(ASSIGNABLE_ROLES, { error: "must be Admin, Manager or Member" }),
+});
+
+export type ChangeMemberRoleInput = z.output<typeof changeMemberRoleInputSchema>;

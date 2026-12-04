@@ -82,4 +82,32 @@ export interface InvitationRepository {
     organizationId: string,
     page: { skip: number; take: number },
   ): Promise<Page<MemberSummary>>;
+  /** ACTIVE owners of the organization (for the team page's last-owner hints). */
+  countActiveOwners(organizationId: string): Promise<number>;
+}
+
+/**
+ * Reads and writes one organization's memberships inside a transaction that holds that
+ * organization's membership lock. Every method is scoped to that organization.
+ */
+export interface LockedMemberships {
+  /** The membership of `userId` in this organization (any status), or null. */
+  findMember(userId: string): Promise<MemberSummary | null>;
+  countActiveOwners(): Promise<number>;
+  updateRole(userId: string, role: OrganizationRole): Promise<MemberSummary>;
+  remove(userId: string): Promise<void>;
+}
+
+/** Persistence port for member management (role changes, removal, leaving). */
+export interface MemberRepository {
+  /**
+   * Runs `work` in one transaction that first locks the organization, so membership changes in
+   * the same organization run one at a time and each sees the others' results. That is what
+   * keeps "at least one owner" true under concurrent demotions and removals. If `work` throws,
+   * nothing is written.
+   */
+  withLockedMemberships<T>(
+    organizationId: string,
+    work: (memberships: LockedMemberships) => Promise<T>,
+  ): Promise<T>;
 }
