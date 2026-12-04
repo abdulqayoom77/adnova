@@ -3,7 +3,12 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkPullRequest, parseNameStatus, type GovernanceReport } from "./governance";
+import {
+  checkPullRequest,
+  DEPENDABOT_LOGIN,
+  parseNameStatus,
+  type GovernanceReport,
+} from "./governance";
 
 /**
  * `pnpm check:pr` — pull request governance (risk classification, migration immutability,
@@ -25,7 +30,7 @@ function git(...args: string[]): string {
 const base = process.env.BASE_SHA ?? "origin/main";
 const headRef = process.env.HEAD_REF ?? git("rev-parse", "--abbrev-ref", "HEAD").trim();
 // Dependabot cannot fill in the PR template; its updates are still fully tested by CI.
-const isDependabot = process.env.PR_AUTHOR === "dependabot[bot]";
+const isDependabot = process.env.PR_AUTHOR === DEPENDABOT_LOGIN;
 const body = inGitHubActions && !isDependabot ? (process.env.PR_BODY ?? "") : undefined;
 
 // Three-dot diff: only what this branch changed since it left the base.
