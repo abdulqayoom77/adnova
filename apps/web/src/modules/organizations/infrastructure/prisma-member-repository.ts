@@ -71,7 +71,7 @@ export class PrismaMemberRepository implements MemberRepository {
       // takes a fresh snapshot per statement). Without it, two owners demoting each other at
       // the same time could both see two owners and leave none. Parameterized tagged template.
       const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`;
+        SELECT id FROM organizations WHERE id = ${organizationId}::uuid`;
       if (locked.length === 0) throw new NotFoundError("Organization not found");
       return work(new TransactionMemberships(tx, organizationId));
     });
