@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { assignClientIp } from "./support/client-ip";
+
 /*
  * Rendered-page quality gates: WCAG 2.1 A/AA (axe) in both themes, and no horizontal
  * overflow at a 375px phone width. ESLint (jsx-a11y) covers markup; this covers what only a
@@ -57,8 +59,7 @@ test.describe("responsive layout (375px)", () => {
     });
   }
 
-  // One sign-up covers every signed-in page: Better Auth allows 3 sign-ups per 10 s per IP, and
-  // the whole e2e run shares one IP.
+  // One sign-up covers every signed-in page, to keep the suite fast.
   test("the signed-in app fits a phone screen and passes axe", async ({ page, request }) => {
     const readiness = await request.get("/api/health");
     test.skip(
@@ -67,6 +68,7 @@ test.describe("responsive layout (375px)", () => {
     );
 
     const suffix = Date.now().toString(36);
+    await assignClientIp(page);
     await page.goto("/sign-up");
     await page.getByLabel("Full name").fill("Robin Example");
     await page.getByLabel("Work email").fill(`a11y-${suffix}@example.test`);

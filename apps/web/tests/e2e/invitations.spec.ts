@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { assignClientIp } from "./support/client-ip";
+
 /*
  * Copy-link invitations (ADR 0007): the inviter gets a one-time link in a dialog, pending
  * invitations offer "Re-issue link" (never the old link), and the invitee accepts after signing
@@ -53,6 +55,7 @@ test.describe("copy-link invitations", () => {
     const inviteeEmail = `invitee-${suffix}@example.test`;
 
     // Owner: sign up, create an organization, open the team page.
+    await assignClientIp(page);
     await page.goto("/sign-up");
     await signUp(page, "Olivia Owner", `owner-${suffix}@example.test`);
     await expect(page).toHaveURL(/\/app$/);
@@ -99,14 +102,19 @@ test.describe("copy-link invitations", () => {
     await expect(page).toHaveURL(/\/invite$/); // the token is removed from the address bar
     await page.getByRole("link", { name: "Create account" }).click();
     await expect(page).toHaveURL(/\/sign-up\?next=%2Finvite/);
+    // The invitee is a different person, so they sign up from their own address.
+    await assignClientIp(page);
     await signUp(page, "Ivan Invitee", inviteeEmail);
     await expect(page).toHaveURL(/\/invite$/);
 
     await page.getByRole("button", { name: "Accept invitation" }).click();
     await expect(page.getByRole("status")).toContainText("You joined Invite Test Studio.");
     await page.getByRole("link", { name: "Go to the team" }).click();
-    await expect(page.getByText(inviteeEmail)).toBeVisible();
-    await expect(page.getByText("Manager", { exact: true })).toBeVisible();
+    // Scoped to the members list: the sidebar also shows the signed-in user's email.
+    const members = page.getByRole("region", { name: /^Members/ });
+    const inviteeRow = members.getByRole("listitem").filter({ hasText: inviteeEmail });
+    await expect(inviteeRow).toBeVisible();
+    await expect(inviteeRow).toContainText("Manager");
 
     // The link is single use.
     await page.goto(secondLink);
