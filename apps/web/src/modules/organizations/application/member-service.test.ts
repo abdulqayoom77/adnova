@@ -132,14 +132,14 @@ describe("changeMemberRole", () => {
     expect(roleOf(MEMBER)).toBe("MEMBER");
   });
 
-  it("returns 409 for rank violations and writes nothing", async () => {
+  it("returns 403 for rank violations and writes nothing", async () => {
     const { service, roleOf } = setup();
     await expect(
       service.changeMemberRole(as(ADMIN), ORG_ID, OWNER, { role: "MEMBER" }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
       service.changeMemberRole(as(ADMIN), ORG_ID, MEMBER, { role: "ADMIN" }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(roleOf(OWNER)).toBe("OWNER");
     expect(roleOf(MEMBER)).toBe("MEMBER");
   });
@@ -159,7 +159,8 @@ describe("changeMemberRole", () => {
       service.changeMemberRole(as(SECOND_OWNER), ORG_ID, OWNER, { role: "ADMIN" }),
     ]);
     expect(first.status).toBe("fulfilled");
-    expect(second).toMatchObject({ status: "rejected", reason: { code: "CONFLICT" } });
+    // Now an admin acting on an owner: a rank violation.
+    expect(second).toMatchObject({ status: "rejected", reason: { code: "FORBIDDEN" } });
     expect(roleOf(OWNER)).toBe("OWNER");
     expect(roleOf(SECOND_OWNER)).toBe("ADMIN");
   });
@@ -175,16 +176,16 @@ describe("removeMember", () => {
     expect(roleOf(MANAGER)).toBeNull();
   });
 
-  it("returns 403 without members.remove and 409 for peers, owners and yourself", async () => {
+  it("returns 403 without members.remove and for peers and owners, 409 for yourself", async () => {
     const { service } = setup({ [id(7)]: "ADMIN" });
     await expect(service.removeMember(as(MANAGER), ORG_ID, MEMBER)).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
     await expect(service.removeMember(as(ADMIN), ORG_ID, id(7))).rejects.toMatchObject({
-      code: "CONFLICT",
+      code: "FORBIDDEN",
     });
     await expect(service.removeMember(as(ADMIN), ORG_ID, OWNER)).rejects.toMatchObject({
-      code: "CONFLICT",
+      code: "FORBIDDEN",
     });
     await expect(service.removeMember(as(ADMIN), ORG_ID, ADMIN)).rejects.toMatchObject({
       code: "CONFLICT",

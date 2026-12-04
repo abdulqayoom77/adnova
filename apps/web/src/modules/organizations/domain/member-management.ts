@@ -93,11 +93,21 @@ export function leaveViolation(
   return removesLastOwner(member, activeOwnerCount) ? "last-owner" : null;
 }
 
-/** 403 for a missing permission; 409 for rank, self-change and last-owner violations. */
+/**
+ * 403 for a missing permission and for rank violations (authorization, as for invitations);
+ * 409 for self-change and last-owner violations (the request conflicts with the current state).
+ */
 export function violationError(violation: MemberChangeViolation): AppError {
-  return violation === "forbidden"
-    ? new ForbiddenError()
-    : new ConflictError(VIOLATION_MESSAGES[violation]);
+  switch (violation) {
+    case "forbidden":
+      return new ForbiddenError();
+    case "rank":
+      return new ForbiddenError(VIOLATION_MESSAGES.rank);
+    case "self-promotion":
+    case "self-removal":
+    case "last-owner":
+      return new ConflictError(VIOLATION_MESSAGES[violation]);
+  }
 }
 
 export function assertNoViolation(violation: MemberChangeViolation | null): void {

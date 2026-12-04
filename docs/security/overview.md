@@ -63,12 +63,13 @@ Members with `members.invite` (owners and admins) invite people by email
 Changing roles (`members.manage_roles`), removing members (`members.remove`) and leaving (any member) live in
 `modules/organizations` (`member-service.ts`, rules in `domain/member-management.ts`):
 
-- **Rank:** nobody changes or removes a member of equal or higher rank, and nobody assigns a role at or above
-  their own, except owners: they may assign `ADMIN` and manage other owners. `OWNER` is never assigned here
+- **Rank:** non-owners change or remove only members ranked below them, and assign only roles below their own.
+  Owners may manage anyone, including other owners, and may assign `ADMIN`. `OWNER` is never assigned here
   (ownership transfer is not built). Members may lower, never raise, their own role, and leave instead of
   removing themselves.
 - **At least one owner:** the last `ACTIVE` owner cannot be demoted, removed or leave.
-- **Errors:** non-members **404**, missing permission **403**, rank, self-change and last-owner violations **409**.
+- **Errors:** non-members **404**; missing permission and rank violations **403** (as for invitations);
+  self-change and last-owner violations **409**.
 - **Concurrency:** each change runs in one transaction that first locks the organization row
   (`SELECT … FOR UPDATE`), then re-reads the actor's and the target's memberships and the owner count. Changes in
   one organization therefore run one at a time, so two owners demoting each other, or leaving together, cannot

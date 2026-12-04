@@ -481,24 +481,24 @@ describe("member management", () => {
     expect(await roleOf(aliceOrg.id, manager)).toBe("MANAGER");
   });
 
-  it("rejects rank violations with CONFLICT", async () => {
+  it("rejects rank violations with FORBIDDEN, like invitations", async () => {
     const admin = await addMember(aliceOrg.id, "ADMIN");
     const otherAdmin = await addMember(aliceOrg.id, "ADMIN");
     const member = await addMember(aliceOrg.id, "MEMBER");
     await expect(
       members.changeMemberRole(admin, aliceOrg.id, otherAdmin.userId, { role: "MEMBER" }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
       members.changeMemberRole(admin, aliceOrg.id, member.userId, { role: "ADMIN" }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
       members.changeMemberRole(admin, aliceOrg.id, alice.userId, { role: "MEMBER" }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(members.removeMember(admin, aliceOrg.id, alice.userId)).rejects.toMatchObject({
-      code: "CONFLICT",
+      code: "FORBIDDEN",
     });
     await expect(members.removeMember(admin, aliceOrg.id, otherAdmin.userId)).rejects.toMatchObject(
-      { code: "CONFLICT" },
+      { code: "FORBIDDEN" },
     );
     expect(await roleOf(aliceOrg.id, alice)).toBe("OWNER");
     expect(await roleOf(aliceOrg.id, otherAdmin)).toBe("ADMIN");
@@ -529,74 +529,106 @@ describe("member management", () => {
     expect(await roleOf(aliceOrg.id, carol)).toBe("OWNER");
   });
 
+  // Below Prisma's 2 s interactive-transaction maxWait, so a database that runs transactions one at
+  // a time (the local `prisma dev` server) can still start the second one after the first.
+  const BARRIER_TIMEOUT_MS = 1_000;
+
   /**
-   * The real repository, but each transaction pauses after its reads and before its first write
-   * until the other one gets there too, or 500 ms pass. Without the organization lock both
-   * transactions read "two owners" and then both write, which leaves none. With the lock, the
-   * second waits for the first to commit and then reads the new state.
+   * The real repository with a barrier between reading and deciding. Each transaction, after its
+   * last read (the owner count) and before it decides or writes, waits until the other
+   * transaction has also finished its reads, or until the timeout.
+   *
+   * - Without the organization lock both transactions get past their reads, meet at the barrier
+   *   and both write on the basis of "two owners", which leaves none: the test fails.
+   * - With the lock the second transaction is blocked on `FOR UPDATE` until the first commits,
+   *   so it cannot reach the barrier while the first waits there; the first times out, commits,
+   *   and the second then reads the new state. `metAtBarrier()` is false.
    */
-  function racingMembers(): ReturnType<typeof createMemberService> {
+  function racingMembers(): {
+    service: ReturnType<typeof createMemberService>;
+    metAtBarrier: () => boolean;
+  } {
     const real = new PrismaMemberRepository(prisma);
-    let arrived = 0;
+    let waiting = 0;
+    let spent = false;
+    let met = false;
     let releaseAll: () => void = () => undefined;
     const allArrived = new Promise<void>((resolve) => {
       releaseAll = resolve;
     });
-    async function beforeWrite(): Promise<void> {
-      arrived += 1;
-      if (arrived === 2) releaseAll();
-      await Promise.race([allArrived, new Promise((resolve) => setTimeout(resolve, 500))]);
+    async function afterReads(): Promise<void> {
+      if (spent) return; // The other transaction already passed the barrier and committed.
+      if (waiting > 0) {
+        // The other transaction finished its reads and is still waiting: both read before either
+        // wrote. Only possible without the lock.
+        met = true;
+        releaseAll();
+        return;
+      }
+      waiting += 1;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, BARRIER_TIMEOUT_MS);
+      });
+      await Promise.race([allArrived, timeout]);
+      clearTimeout(timer);
+      waiting -= 1;
+      spent = true;
     }
     const repository: MemberRepository = {
       withLockedMemberships: (organizationId, work) =>
         real.withLockedMemberships(organizationId, (memberships) =>
           work({
             findMember: (userId) => memberships.findMember(userId),
-            countActiveOwners: () => memberships.countActiveOwners(),
-            updateRole: async (userId, role) => {
-              await beforeWrite();
-              return memberships.updateRole(userId, role);
+            countActiveOwners: async () => {
+              const count = await memberships.countActiveOwners();
+              await afterReads();
+              return count;
             },
-            remove: async (userId) => {
-              await beforeWrite();
-              await memberships.remove(userId);
-            },
+            updateRole: (userId, role) => memberships.updateRole(userId, role),
+            remove: (userId) => memberships.remove(userId),
           }),
         ),
     };
-    return createMemberService({ repository, organizations });
+    return {
+      service: createMemberService({ repository, organizations }),
+      metAtBarrier: () => met,
+    };
   }
 
   it("never leaves zero owners when two owners demote each other at the same time", async () => {
     const carol = await addMember(aliceOrg.id, "OWNER");
-    const racing = racingMembers();
+    const race = racingMembers();
 
     const results = await Promise.allSettled([
-      racing.changeMemberRole(alice, aliceOrg.id, carol.userId, { role: "ADMIN" }),
-      racing.changeMemberRole(carol, aliceOrg.id, alice.userId, { role: "ADMIN" }),
+      race.service.changeMemberRole(alice, aliceOrg.id, carol.userId, { role: "ADMIN" }),
+      race.service.changeMemberRole(carol, aliceOrg.id, alice.userId, { role: "ADMIN" }),
     ]);
 
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    expect(results.find((result) => result.status === "rejected")).toMatchObject({
-      reason: { code: "CONFLICT" },
-    });
     expect(await activeOwners(aliceOrg.id)).toBe(1);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    // The loser was demoted first, so it now acts as an admin on an owner: a rank violation.
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: "FORBIDDEN" },
+    });
+    expect(race.metAtBarrier()).toBe(false);
   });
 
   it("never leaves zero owners when two owners leave at the same time", async () => {
     const carol = await addMember(aliceOrg.id, "OWNER");
-    const racing = racingMembers();
+    const race = racingMembers();
 
     const results = await Promise.allSettled([
-      racing.leaveOrganization(alice, aliceOrg.id),
-      racing.leaveOrganization(carol, aliceOrg.id),
+      race.service.leaveOrganization(alice, aliceOrg.id),
+      race.service.leaveOrganization(carol, aliceOrg.id),
     ]);
 
+    expect(await activeOwners(aliceOrg.id)).toBe(1);
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(results.find((result) => result.status === "rejected")).toMatchObject({
       reason: { code: "CONFLICT" },
     });
-    expect(await activeOwners(aliceOrg.id)).toBe(1);
+    expect(race.metAtBarrier()).toBe(false);
   });
 
   it("takes effect immediately: a removed member loses access, a demoted one loses permissions", async () => {

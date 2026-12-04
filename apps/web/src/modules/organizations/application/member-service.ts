@@ -32,14 +32,20 @@ export interface RemovedMember {
 }
 
 export interface MemberService {
-  /** Requires `members.manage_roles`. 409 for rank and last-owner violations. */
+  /**
+   * Requires `members.manage_roles`. 403 for rank violations; 409 for raising your own role and
+   * for demoting the last owner.
+   */
   changeMemberRole(
     actor: Actor,
     organizationId: string,
     userId: string,
     input: ChangeMemberRoleInput,
   ): Promise<ChangedMemberRole>;
-  /** Requires `members.remove`. 409 for rank and last-owner violations, and for removing yourself. */
+  /**
+   * Requires `members.remove`. 403 for rank violations; 409 for removing yourself (leave instead)
+   * and for the last owner.
+   */
   removeMember(actor: Actor, organizationId: string, userId: string): Promise<RemovedMember>;
   /** Any member may leave, except the last owner (409). */
   leaveOrganization(actor: Actor, organizationId: string): Promise<RemovedMember>;

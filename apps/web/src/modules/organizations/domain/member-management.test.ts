@@ -136,9 +136,15 @@ describe("leaveViolation", () => {
 });
 
 describe("violationError", () => {
-  it("maps a missing permission to 403 and rule violations to 409", () => {
+  it("maps missing permissions and rank violations to 403, self-change and last-owner to 409", () => {
     expect(violationError("forbidden")).toMatchObject({ code: "FORBIDDEN" });
-    expect(violationError("rank")).toMatchObject({ code: "CONFLICT" });
+    expect(violationError("rank")).toMatchObject({
+      code: "FORBIDDEN",
+      message:
+        "You can only manage members ranked below you, and only assign roles below your own.",
+    });
+    expect(violationError("self-promotion")).toMatchObject({ code: "CONFLICT" });
+    expect(violationError("self-removal")).toMatchObject({ code: "CONFLICT" });
     expect(violationError("last-owner")).toMatchObject({
       code: "CONFLICT",
       message: LAST_OWNER_MESSAGE,

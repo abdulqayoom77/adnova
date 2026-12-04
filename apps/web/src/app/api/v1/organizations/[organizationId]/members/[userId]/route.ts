@@ -11,8 +11,8 @@ type Context = RouteContext<"/api/v1/organizations/[organizationId]/members/[use
 /**
  * PATCH /api/v1/organizations/:organizationId/members/:userId  { role }
  *
- * Changes a member's role. Requires `members.manage_roles`; rank and last-owner rules are
- * enforced in the service (409). OWNER cannot be assigned.
+ * Changes a member's role. Requires `members.manage_roles`; the service enforces rank rules (403)
+ * and self-change and last-owner rules (409). OWNER cannot be assigned.
  */
 export const PATCH = apiRoute<Context>(async ({ request, context, logger }) => {
   const actor = await requireActor();
