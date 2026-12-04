@@ -2,13 +2,20 @@
 
 ## Workflow
 
-1. Branch from `main`: `feat/<short-name>`, `fix/<short-name>` or `chore/<short-name>`.
-2. Make small, focused commits using [Conventional Commits](https://www.conventionalcommits.org/).
-3. Run `pnpm check` locally. Also run `pnpm test:integration` if you touched the database or tenant logic.
-4. Open a pull request into `main`. CI must be green (the **CI passed** and security checks) before merging.
-5. Squash-merge. The PR title becomes the commit message, so it must be a valid Conventional Commit.
+1. Branch from `main`: `<type>/<short-name>`, where type is `feature`, `fix`, `hotfix`, `refactor`, `chore`,
+   `docs`, `ci`, `test` or `perf` (e.g. `feature/member-invitations`). CI checks the name.
+2. Make small, focused commits using [Conventional Commits](https://www.conventionalcommits.org/). One feature,
+   fix or refactor per PR.
+3. Run `pnpm check` and `pnpm check:pr` locally. Also run `pnpm test:integration` if you touched the database or
+   tenant logic.
+4. Open a pull request into `main` and fill in the template, including the **risk level** (CI fails if it is lower
+   than the changed paths warrant). CI must be green (**CI passed** and the security checks) before merging.
+5. Squash-merge after review. The PR title becomes the commit message, so it must be a valid Conventional
+   Commit. Nothing merges automatically because CI passed.
 
-`main` is protected: no direct pushes, no force pushes. See [branch protection](docs/ci-cd/branch-protection.md).
+All changes reach `main` through pull requests: no direct pushes, no force pushes. GitHub does **not** enforce
+this yet on the current plan; see [branch protection](docs/ci-cd/branch-protection.md) for the current state and
+[pull request governance](docs/ci-cd/pull-request-governance.md) for the full process.
 
 ## Commit messages
 
@@ -24,7 +31,7 @@ chore(deps): bump prisma to 7.11
 
 Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `revert`, `style`.
 Suggested scopes (a warning, not an error): `web`, `worker`, `auth`, `organizations`, `workspaces`,
-`database`, `config`, `logger`, `permissions`, `queue`, `shared`, `storage`, `validation`, `ci`, `deps`, `docs`, `security`
+`database`, `config`, `logger`, `permissions`, `queue`, `shared`, `storage`, `validation`, `ci`, `deps`, `docs`, `security`, `ui`, `architecture`, `tooling`, `github`, `claude`
 (the list lives in `commitlint.config.mjs`).
 
 ## Git hooks
@@ -38,12 +45,21 @@ Do not bypass hooks with `--no-verify`. If a hook is wrong, fix the hook.
 
 ## Code standards
 
+The binding standards are in `docs/architecture/`:
+
+- [coding standards](docs/architecture/coding-standards.md) and [module rules](docs/architecture/module-rules.md);
+- [component standards](docs/architecture/component-standards.md), [API rules](docs/architecture/api-rules.md),
+  [database rules](docs/architecture/database-rules.md) and [testing rules](docs/architecture/testing-rules.md).
+
+Most rules are enforced by TypeScript, ESLint and `pnpm check:architecture`. The same rules apply whether code is
+written by a person or by Claude Code ([CLAUDE.md](CLAUDE.md), `.claude/rules/`, `.claude/skills/`). In short:
+
 - **TypeScript is strict.** That includes `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Avoid `any`, `as` casts that lie, non-null `!` and `@ts-ignore`.
 - **Lint rules are not switched off to make CI pass.** If a rule is genuinely wrong for a case, disable it on that line only and give the reason in the comment.
 - **Respect module boundaries:**
   - Import other modules only through their `index.ts` (server) or `client.ts` (browser) entry points.
   - Domain code stays framework-free.
-  - See [module boundaries](docs/architecture/modules.md).
+  - See [module boundaries](docs/architecture/module-rules.md).
 - **Multi-tenancy:** every tenant-owned query is scoped by `organizationId` and goes through `requireAccess`. Add an integration test proving that a non-member cannot see the data.
 - **Validate input** with Zod at every boundary: HTTP bodies, query strings, job payloads, env.
 - **Errors:** throw the typed errors from `@adnova/shared` (`NotFoundError`, `ForbiddenError` and so on). The API layer maps them to the response envelope. Never leak internals in messages.

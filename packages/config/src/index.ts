@@ -12,7 +12,7 @@ import {
 
 export { EnvValidationError, normalizeEnvSource, parseEnv, type EnvSource } from "./parse";
 export * from "./schemas";
-export { assertNoSecretsInPublicEnv } from "./public-guard";
+export { assertNoSecretsInPublicEnv, SENSITIVE_ENV_NAME } from "./public-guard";
 
 /*
  * Loaders. Callers pass the source explicitly (usually `process.env`) so that
@@ -34,4 +34,25 @@ export function loadWorkerEnv(source: EnvSource): WorkerEnv {
 
 export function loadTestEnv(source: EnvSource): TestEnv {
   return parseEnv("test", testEnvSchema, source);
+}
+
+const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace"] as const;
+const NODE_ENVS = ["development", "test", "production"] as const;
+
+export interface LoggingEnv {
+  readonly LOG_LEVEL: (typeof LOG_LEVELS)[number];
+  readonly NODE_ENV: (typeof NODE_ENVS)[number];
+}
+
+/**
+ * Lenient loader for logger settings. Never throws: invalid or missing values fall back
+ * to defaults, so that configuration errors elsewhere can still be logged.
+ */
+export function loadLoggingEnv(source: EnvSource): LoggingEnv {
+  const pick = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
+    allowed.find((candidate) => candidate === value) ?? fallback;
+  return {
+    LOG_LEVEL: pick(LOG_LEVELS, source.LOG_LEVEL, "info"),
+    NODE_ENV: pick(NODE_ENVS, source.NODE_ENV, "development"),
+  };
 }

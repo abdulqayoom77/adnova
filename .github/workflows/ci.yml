@@ -1,10 +1,14 @@
 name: CI
 
-# Pull requests into main run the full quality gate.
-# Pushes to main run the same gate and additionally publish build artifacts.
+# Pull requests into main run the full quality gate plus PR governance.
+# Merge queue groups (merge_group) re-run the gate on the exact commit that would land,
+# so the merged result never bypasses it. Pushes to main run the gate again and publish
+# build artifacts. See docs/ci-cd/pull-request-governance.md.
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -30,7 +34,7 @@ env:
 
 jobs:
   quality:
-    name: Format · Lint · Typecheck · Prisma · Unit tests
+    name: Format · Lint · Typecheck · Architecture · Prisma · Unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,6 +56,11 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # Module boundaries, layering, client/server separation, env access, suppressions.
+      # Violations are annotated on the PR diff.
+      - name: Architecture validation
+        run: pnpm check:architecture
+
       - name: Unit tests
         run: pnpm test:unit
 
@@ -65,7 +74,7 @@ jobs:
           retention-days: 14
 
   integration:
-    name: Integration tests (PostgreSQL)
+    name: Integration & tenant-isolation tests (PostgreSQL)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -91,7 +100,19 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - name: Integration tests (migrations applied by global setup)
+      - name: Apply migrations to an empty database
+        run: pnpm db:deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      # Exit code 2 when schema.prisma and the migrations disagree (a model change without
+      # a migration, or a hand-edited migration).
+      - name: Migrations match the Prisma schema (drift check)
+        run: pnpm db:check-drift
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      - name: Integration and tenant-isolation tests
         run: pnpm test:integration
 
       - name: Upload integration test reports
@@ -141,7 +162,7 @@ jobs:
           retention-days: 30
 
   e2e:
-    name: End-to-end tests (Playwright)
+    name: End-to-end, accessibility & responsive tests (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -198,22 +219,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Single stable check to mark as "required" in branch protection.
+  # Checks about the pull request itself rather than the code: title, branch name, declared
+  # risk vs. changed paths, applied-migration immutability, tests for interactive components
+  # and high-risk changes. Pull requests only: a merge group has no PR description, and its
+  # changes were checked here first. Labels play no part; nothing can switch these checks off.
+  pr-governance:
+    name: PR governance (title · branch · risk · required tests)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the base commit is needed to compute what the PR changed
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      # Squash merges use the PR title as the commit message, so it must be a Conventional Commit.
+      - name: Lint PR title with commitlint
+        env:
+          # Passed through env, never interpolated into the script (untrusted input).
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "${PR_TITLE}" | pnpm exec commitlint --verbose
+
+      - name: Risk classification and change rules
+        env:
+          # Untrusted PR data is passed through env and read by the script, never interpolated.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: pnpm check:pr
+
+  # Single stable check to mark as required in branch protection or a ruleset.
   ci-success:
     name: CI passed
     if: always()
-    needs: [quality, integration, build, e2e]
+    needs: [quality, integration, build, e2e, pr-governance]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require every job to succeed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CORE_RESULTS: >-
+            ${{ needs.quality.result }} ${{ needs.integration.result }}
+            ${{ needs.build.result }} ${{ needs.e2e.result }}
+          GOVERNANCE_RESULT: ${{ needs.pr-governance.result }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          echo "Job results: ${RESULTS}"
-          for result in ${RESULTS}; do
+          echo "Core job results: ${CORE_RESULTS}; PR governance: ${GOVERNANCE_RESULT}"
+          for result in ${CORE_RESULTS}; do
             if [ "${result}" != "success" ]; then
               echo "::error::At least one CI job did not succeed (${result})."
               exit 1
             fi
           done
+          # PR governance only runs for pull requests; there it must succeed.
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ "${GOVERNANCE_RESULT}" != "success" ]; then
+            echo "::error::PR governance failed (title, branch, risk or required tests). See its job summary."
+            exit 1
+          fi

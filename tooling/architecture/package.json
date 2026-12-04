@@ -1,0 +1,21 @@
+{
+  "name": "@adnova/architecture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Repository architecture rules: module boundaries, layering, client/server separation, config access.",
+  "scripts": {
+    "check": "tsx src/cli.ts",
+    "check:pr": "tsx src/governance-cli.ts",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@adnova/config": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tsx": "catalog:"
+  }
+}

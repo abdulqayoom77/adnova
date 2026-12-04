@@ -15,21 +15,48 @@ Common properties:
 
 ## `ci.yml`: quality gate
 
-Triggers: pull requests into `main`, pushes to `main`, manual.
+Triggers: pull requests into `main`, merge-queue groups (`merge_group`), pushes to `main`, manual.
 
-| Job           | Steps                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------- |
-| `quality`     | format check → Prisma validate → lint → typecheck → unit tests → upload JUnit                           |
-| `integration` | PostgreSQL 18 service → migrations (global setup) → integration tests incl. tenant isolation → JUnit    |
-| `build`       | `pnpm build` (web + worker). **On `main`:** uploads `worker-dist-<sha>` and `web-next-<sha>` (30 days)  |
-| `e2e`         | PostgreSQL service → throwaway `AUTH_SECRET` → `db:deploy` → web build → Chromium → Playwright → report |
-| `ci-success`  | Fails unless every job above succeeded. **This is the single required status check.**                   |
+| Job             | Steps                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `quality`       | format check → Prisma validate → lint (incl. jsx-a11y) → typecheck → **architecture validation** → unit tests → JUnit |
+| `integration`   | PostgreSQL 18 service → `db:deploy` on an empty database → **drift check** → integration tests incl. tenant isolation |
+| `build`         | `pnpm build` (web + worker). **On `main`:** uploads `worker-dist-<sha>` and `web-next-<sha>` (30 days)                |
+| `e2e`           | PostgreSQL → throwaway `AUTH_SECRET` → `db:deploy` → web build → Chromium → Playwright incl. axe and 375px → report   |
+| `pr-governance` | PRs only: commitlint on the title, then `pnpm check:pr` (branch, risk, migrations, required tests)                    |
+| `ci-success`    | Fails unless every job above succeeded (`pr-governance` on PRs). **The single required status check.**                |
 
 The build needs no runtime secrets. Authenticated routes are dynamic and read configuration per request.
 
+**Architecture validation** (`pnpm check:architecture`, `tooling/architecture`) enforces twelve rules:
+
+- module public API, layer direction, no database access in presentation;
+- client/server separation, `server-only` markers, configuration access;
+- secret-looking `NEXT_PUBLIC_*` names, justified suppressions, and package/app independence;
+- component hierarchy, design tokens, and destructive-migration safety.
+
+In CI, violations are annotated on the PR diff. See [module rules](../architecture/module-rules.md#enforcement).
+
+**Drift check** (`pnpm db:check-drift`): `prisma migrate diff` from the migrated database to `schema.prisma`
+exits 2 when they differ, i.e. a model change has no migration or a migration was hand-edited.
+
+**PR governance** (`pnpm check:pr`, `tooling/architecture/src/governance.ts`) checks the pull request, not single
+files: branch name, declared risk against the risk computed from changed paths, no edits to applied migrations,
+behaviour tests for changed interactive components, and integration tests for high-risk data changes. It writes
+the risk classification to the job summary. Untrusted PR fields (title, body, branch) reach it through `env`.
+Rules and rationale: [pull request governance](pull-request-governance.md).
+
+On `merge_group` events every job runs except `pr-governance` (a merge group has no PR description, and the PR
+passed it before entering the queue). `CI passed` reports on the merge-group commit, so the same required check
+gates the queue.
+
+Required gate coverage: formatting, ESLint, accessibility lint, TypeScript, architecture, Prisma validation,
+migration drift, unit tests, integration and tenant-isolation tests, web build, worker build, e2e with
+accessibility and responsive checks, and PR governance. All of them feed `CI passed`.
+
 ## `security.yml`
 
-Triggers: PRs into `main`, pushes to `main`, weekly (Monday 03:17 UTC), manual.
+Triggers: PRs into `main`, merge-queue groups, pushes to `main`, weekly (Monday 03:17 UTC), manual.
 
 | Job                 | What                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------- |
@@ -69,6 +96,8 @@ explaining that no target is configured. See [deployment](deployment.md).
 
 ```bash
 pnpm check                 # quality job
+pnpm check:pr              # pr-governance job, against origin/main (description checks are CI-only)
+pnpm db:check-drift        # drift check, against the migrated DATABASE_URL
 pnpm test:integration      # integration job (needs TEST_DATABASE_URL)
 pnpm build                 # build job
 CI=true pnpm test:e2e      # e2e job, after `pnpm build` (uses `next start`)

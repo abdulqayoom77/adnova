@@ -15,7 +15,7 @@ must not turn into a tangle as it grows.
 - One web deployable (Next.js) and one worker deployable, built from one monorepo, sharing one PostgreSQL
   database.
 - Business capabilities are **modules** with domain/application/infrastructure/ui layers and public entry
-  points. ESLint enforces the boundaries ([module boundaries](../architecture/modules.md)).
+  points. ESLint enforces the boundaries ([module boundaries](../architecture/module-rules.md)).
 - Slow, retried or scheduled work runs in the worker through BullMQ, never inside a web request.
 
 ## Consequences

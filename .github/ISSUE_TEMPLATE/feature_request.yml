@@ -1,0 +1,69 @@
+name: Feature request
+description: Propose a new capability or an improvement.
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who needs this and what can they not do today? Describe the problem, not the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should happen? Include the main user flow.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      description: Which business capability does this belong to? (docs/architecture/module-rules.md)
+      options:
+        - auth
+        - organizations / members
+        - workspaces
+        - brands
+        - campaigns
+        - research
+        - AI analysis / generation
+        - tasks
+        - assets / reviews
+        - analytics
+        - billing
+        - integrations
+        - platform / tooling
+        - New module
+    validations:
+      required: true
+
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Permissions and roles
+      description: Which roles (OWNER, ADMIN, MANAGER, MEMBER) may do this? Which permission keys are involved?
+
+  - type: textarea
+    id: data
+    attributes:
+      label: Data and tenancy
+      description: New data stored? Organization- or workspace-scoped? Retention or privacy considerations?
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ] A MANAGER can …
+        - [ ] A MEMBER cannot …
+        - [ ] Members of other organizations cannot see …
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

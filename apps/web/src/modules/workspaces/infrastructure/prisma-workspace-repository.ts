@@ -1,3 +1,5 @@
+import "server-only";
+
 import { Prisma, type PrismaClient } from "@adnova/database";
 import { ConflictError } from "@adnova/shared";
 
@@ -24,7 +26,10 @@ export class PrismaWorkspaceRepository implements WorkspaceRepository {
     });
   }
 
-  findInOrganization(organizationId: string, workspaceId: string) {
+  findInOrganization(
+    organizationId: string,
+    workspaceId: string,
+  ): ReturnType<WorkspaceRepository["findInOrganization"]> {
     // Scoping by organizationId means a workspace id from another tenant simply isn't found.
     return this.db.workspace.findFirst({
       where: { id: workspaceId, organizationId },

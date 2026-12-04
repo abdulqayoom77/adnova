@@ -71,8 +71,8 @@ the worker's tsup bundles `@adnova/*`. That means no build step per package and 
 
 Authenticated pages under `/app` are server components. The layout calls `requireUserForPage()`, which
 reads request headers first so that these routes are always dynamically rendered and never prerendered
-with secrets at build time. Mutations from pages use server actions that call the same module services
-as the API.
+with secrets at build time. Today, client forms submit to the `/api/v1` route handlers. If server actions are
+added, they must call the same module services, so authorization lives in one place.
 
 ## Configuration
 
@@ -92,6 +92,6 @@ only, never values. See [environment.md](../development/environment.md).
 
 ## Further reading
 
-- [Module boundaries and dependency direction](modules.md)
-- [Database conventions](database.md)
+- [Module boundaries and dependency direction](module-rules.md)
+- [Database conventions](database-rules.md)
 - [Security model](../security/overview.md)

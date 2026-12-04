@@ -26,6 +26,8 @@ export default {
       : []),
     ...batched("eslint --fix --max-warnings=0 --no-warn-ignored", files),
     ...batched("prettier --write", files),
+    // Whole-repository scan (about a second): boundaries, client/server, env access, suppressions.
+    "pnpm check:architecture",
   ],
   "*.{json,md,yml,yaml,css}": (files) => batched("prettier --write", files),
   // `prisma format` takes no file arguments; it formats the package's configured schema.

@@ -1,0 +1,78 @@
+name: Bug report
+description: Something does not work as intended.
+title: "fix: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security vulnerabilities must not be reported here.** Use the repository's private
+        "Report a vulnerability" form (Security tab) instead. See SECURITY.md.
+        Remove personal data, tokens and secrets from anything you paste.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in as a MEMBER of an organization
+        2. Open …
+        3. Click …
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Authentication / sessions
+        - Organizations / members / permissions
+        - Workspaces
+        - API (/api/v1)
+        - Background jobs (worker)
+        - UI / accessibility
+        - Database / migrations
+        - CI / tooling
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tenant
+    attributes:
+      label: Could this expose one organization's data to another, or bypass a permission?
+      description: If yes, stop and report it privately as a vulnerability instead.
+      options:
+        - "No"
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "local dev / preview / production · browser and version · commit SHA"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, request id or screenshots
+      description: Include the `x-request-id` response header if you have it. Redact secrets.
+      render: text
